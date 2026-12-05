@@ -1,0 +1,84 @@
+Theft4-NX U46 - SESSIONE 1: l'addestramento PGO della U46 (circa 20 minuti) e la prova dei lampeggi (circa 10 minuti),
+a clock STANDARD. Documentazione: docs/switch-port/22-u21-report.md sezione 34, docs/switch-port/24-u46-preparazione.md.
+
+COSA C'E' NELLA U46
+ - Il codice della Ultimate Base aggiornato all'ultimo commit (port 518): chiamate in coda garantite, shader piu' corti
+   (traduttore nuovo), correzioni del compilatore shader, memoria della cache dei vertici, lista pipeline versione 9.
+ - Decoder LZX NATIVO per lo streaming (oggetti e texture della citta'): i primi 4.096 blocchi li decodifica insieme al
+   decoder del gioco e li confronta; poi lavora da solo. Una sola differenza lo spegne per sempre (scritto nel log).
+ - Texture: quando la tabella e' piena per tre quarti si liberano solo le meno usate (prima: ~5.000 tutte insieme ogni
+   ~4 minuti, poi ricreate al volo = scatti e pop-in).
+ - Lampeggi: una voce nuova nel menu, "Depth bias (flicker test)", per capire se insegne/vetri/cassonetti/occhiali
+   lampeggiano per "depth fighting"; il log conta i draw che usano il depth bias.
+ - Cache shader nuova: le varianti viste finora + quelle PREVISTE dal predittore calibrato su GTA IV (copertura stimata
+   95 %), compilate sul PC: meno scatti la prima volta che si vede qualcosa.
+ Popolazione ORIGINALE (100 %), audio invariato, nessuna luce/ombra/riflesso spento.
+
+Cartella sul PC:  C:\dev\Theft4-NX-clean\out\console-runs\u46
+NRO T (SOLO addestramento, strumentata, va piu' lenta):  theft4-ultimate-u46-pgo-training.nro
+      nome "Theft4-NX U46 - PGO training"   {BYTES_T} byte   SHA-256 {SHA_T}   build {STAMP_T}
+NRO N (U46 SENZA PGO, solo LTO: per i lampeggi e per giocare finche' non c'e' la U46 PGO):  theft4-ultimate-u46-nopgo.nro
+      nome "Theft4-NX U46 - senza PGO"   {BYTES_N} byte   SHA-256 {SHA_N}   build {STAMP_N}
+ ATTENZIONE: la N non e' la U46 finale. Senza PGO la U44 andava ~15 fps contro ~20: aspettati la N PIU' LENTA della
+ U45. La U46 finale (con PGO) la preparo con il profilo di questo addestramento.
+{CACHE_NOTE}
+CLOCK: STANDARD. CPU 1020, GPU 460.8, memoria 1331.2 MHz, PORTATILE. Nessun profilo sys-clk per questo titolo.
+
+===================================================================================================================
+PRIMA (con la scheda SD nel PC)
+===================================================================================================================
+ 1. In sdmc:/switch/theft4-ultimate/ rinomina  logs  in  logs-U45-prima-U46  e  pgo  in  pgo-U45-vecchio  (se ci sono).
+ 2. COPIA DI SICUREZZA della cache shader della SD: copia (non spostare) da sdmc:/switch/theft4-ultimate/
+      deko3d_shaders.bin  deko3d_shaders.bin.idx  pipeline_list.bin  deko3d_variants.txt
+    in  ...\u46\CACHE_SD_PRIMA\ .
+ 3. Copia TUTTO il contenuto di  ...\u46\COPY_TO_SD\switch\theft4-ultimate\  in  sdmc:/switch/theft4-ultimate/
+    (le due NRO nuove{CACHE_COPY}). NON cancellare le NRO vecchie.
+    Crea i forwarder "Theft4-NX U46 - PGO training" e "Theft4-NX U46 - senza PGO" (Title ID nuovi).
+
+===================================================================================================================
+AVVIO 1 - ADDESTRAMENTO (NRO "Theft4-NX U46 - PGO training"), circa 20 minuti
+===================================================================================================================
+ 1. Copia  ...\u46\PGO_TRAINING\gta4.toml  sopra  sdmc:/switch/theft4-ultimate/gta4.toml .
+ 2. Controller collegati PRIMA di avviare. Cronometro dal momento in cui controlli il personaggio. Gioca normalmente:
+    ( 0:00 - 5:00) A PIEDI: la solita strada delle prove, cammina tra la gente, muovi la telecamera.
+    ( 5:00 - 11:00) IN AUTO: 6 minuti in strade trafficate, quartieri diversi, anche veloce.
+    (11:00 - 14:00) COMBATTIMENTO: qualche colpo, 1-2 stelle, scappa dalla polizia.
+    (14:00 - 16:00) INTERNI: entra in un edificio/negozio/rifugio, gira, esci.
+    (16:00 - 19:00) STRADA: torna nella solita strada e resta FERMO, telecamera ferma, 3 minuti.
+    NON aprire il menu delle opzioni in questo avvio.
+ 3. Chiudi (HOME, X) e ASPETTA il menu della console: il profilo si scrive alla chiusura.
+    Se il gioco si blocca per piu' di 30 secondi: annota il minuto, chiudi e passami i log.
+ 4. SD nel PC: copia  sdmc:/switch/theft4-ultimate/logs  in  ...\u46\PGO_TRAINING\ , il file  deko3d.log  accanto, e la
+    cartella  sdmc:/switch/theft4-ultimate/pgo  in  ...\u46\PGO_TRAINING\pgo\  (IL PROFILO).
+    Sulla SD rinomina  logs  in  logs-U46-addestramento  e  pgo  in  pgo-U46 .
+
+===================================================================================================================
+AVVIO 2 - LAMPEGGI (NRO "Theft4-NX U46 - senza PGO"), circa 10 minuti
+===================================================================================================================
+ 1. Copia  ...\u46\AVVIO-N-GLITCH\gta4.toml  sopra  sdmc:/switch/theft4-ultimate/gta4.toml .
+ 2. Avvia "Theft4-NX U46 - senza PGO", carica, vai davanti a un lampione del parco, un'insegna o un vetro che
+    lampeggia (di sera/notte se puoi). Telecamera FERMA. Per ogni prova guarda 20-30 secondi e annota
+    "uguale / meglio / peggio". Le voci sono nel menu delle opzioni (si apre con L+R+Su, se non hai cambiato la
+    combinazione), scheda "Debug", sezione "Renderer"; cambia UNA voce alla volta e rimettila com'era prima della
+    successiva (il menu salva nel gta4.toml le voci diverse dal normale: alla fine rimettile tutte com'erano):
+      a) "Depth bias (flicker test)" = 0 %      (se il lampeggio PEGGIORA: e' depth fighting)
+      b) "Depth bias (flicker test)" = 400 %    (se MIGLIORA: e' depth fighting; prova anche 200 %)
+      c) "Dynamic resolution budget" = hold 720 (risoluzione ferma: se il lampeggio sparisce e' la risoluzione dinamica)
+      d) "Vertex-texture barrier after depth draws" = On   (lampioni: il test di visibilita' delle luci)
+      e) "Texture table release" = All cold (U45)   (solo se vedi texture che spariscono/ricompaiono)
+    Se puoi, una FOTO per prova (tasto cattura) del punto che lampeggia.
+ 3. Poi gioca qualche minuto normalmente (a piedi e in auto) e chiudi (HOME, X).
+ 4. SD nel PC: copia  logs  in  ...\u46\AVVIO-N-GLITCH\ , deko3d.log accanto, le foto in  ...\u46\AVVIO-N-GLITCH\FOTO\ .
+    Sulla SD rinomina  logs  in  logs-U46-lampeggi .
+
+===================================================================================================================
+ALLA FINE
+===================================================================================================================
+ - Per giocare intanto: la U45 PGO resta la piu' veloce (GIOCARE della U45). La N serve per i lampeggi.
+   ATTENZIONE alla cache shader: U45 e U46 usano lo stesso file (deko3d_shaders.bin) ma shader diversi. Per giocare con
+   la U45 rimetti sulla SD i quattro file di  ...\u46\CACHE_SD_PRIMA\  (prima copia quelli della SD, che dopo questa
+   sessione contengono anche le varianti U46, in  ...\u46\CACHE_SD_DOPO\ : mi servono per la cache della U46 PGO).
+   Se non lo fai la U45 funziona lo stesso, ma compila di nuovo i suoi shader mentre giochi (scatti le prime volte).
+ - Scrivimi: blocchi (minuto), scatti, audio, pop-in, l'esito delle prove a-e, crash.
+ - Con il profilo dell'avvio 1 (se pgo_training_check.py dice OK) preparo la U46 PGO e la sessione 2:
+   U45 contro U46 nella solita strada.

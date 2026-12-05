@@ -1,0 +1,137 @@
+# GTA IV (EU) for the Switch: the fixed settings, compiled into the NRO (app/CMakeLists.txt, src/renut_app.h
+# BuiltInConfig) and applied before the SD card's gta4.toml, which holds the player's options (app/gta4_switch.toml).
+# theft4-nx (2026-11-13, docs/switch-port/20, U7). Not katamari_switch_defaults.toml: that file is Beautiful Katamari's
+# (its native renderer's keys, its hand-written natives at Katamari's addresses, its fur shells, and the game gamma ramp
+# turned off). Every key not written here keeps the code's default, which is what the PC runs of U4b-U6 checked on GTA IV
+# (the opening scene right, docs/switch-port/20 sections 2.7-2.10). Only the keys the Switch needs, and the base's
+# Switch choices that do not depend on the game, are set here.
+
+# The renderer: Renut's, on deko3d (the NRO links no Vulkan driver: REXGLUE_SWITCH_NVK off).
+banjo_renderer = "renut"
+renut_gpu_backend = "deko3d"
+
+# GTA IV's gamma ramp on the output, as the Xbox 360's display does (docs/switch-port/20 section 2.9: the ramp is not
+# the identity; without it the midtones are lighter and the sky washed out). The code's default; written here so that no
+# copy of Katamari's file can turn it off.
+banjo_renut_game_gamma = true
+
+# No four-core mode: no NPDM is written for any forwarder, and core 3 stays the system's (the user: no thread moved and
+# no affinity changed without a measurement; the console's usual three cores, as in runs 70-72).
+banjo_forwarder_program_id = ""
+banjo_system_core = 0
+
+# The localized copies' guard: off (the everyday NRO has no guard forms; a guard run uses the guard NRO and a toml of
+# its own: ultimate/tools/build_switch_guard.bat).
+banjo_hot_guard_calls = 0
+banjo_hot_guard_period = 0
+
+# U18 MAX (2026-11-17, docs/switch-port/20 section 2.27): the settings every console run since U11 set in its toml,
+# now built in. GTA IV's XAudio threads at 0x2D, the time-critical priority the game asks for (U11 X1; U17's
+# measurements all had it): the mixer gets its core's time before the game's 0x3B threads.
+gta4_xaudio_thread_priority = 45
+# The base's port 155 (blur-nx's menu backdrop) scales a target's colour by its exponent bias as well as its alpha. Not
+# for GTA IV yet: its HDR targets have bias -1 and the PC (D3D12, no bias rule at all) draws GTA IV right; the rule
+# would also need a shader package and DKSH cache made again. halo3's alpha rule stays as before (halo3_renut_target_
+# gamma_bias, the base's default; U9 C2: no visible difference in the room with it off).
+blur_renut_target_bias_rgb = false
+# U18 MAX-B (2026-11-18, docs/switch-port/20 section 2.28): dishonored-nx's 7e3 clamp (port 106) off for GTA IV. On the
+# console it made the kitchen lamp's light a flat bright disc with a hard edge that switched on and off from one frame to
+# the next (U18 MAX-A run L: the lamp's area 70-93 luma within one 240 ms burst); with it off (run L3) the same area
+# held 110.3-110.4 over 16 captures in 16 s and the lamp looks as on the PC, whose D3D12 path never had the clamp (the
+# reference of every lighting fix since U12). The clamp's pipelines are stable (no draw had it in one frame and not the
+# next: every one of the 223 clamped pipelines exists only with it), so the disc came from the clamp acting on the
+# light's own output values, not from a key that flapped. Only GTA IV's toml: the other games keep the base's default.
+# U19 (2026-11-19, section 2.29): the clamp back ON, except for additive lights. With it off everywhere (MAX-B A, L, V0)
+# the windows of the taxi office and garage went black in 2 of 3 captures 120 ms apart (U17-A and MAX-A P, clamp on:
+# never): the clamp also turns NaN into 0, as the Xenos stores a 7e3 target, and the alpha-blended glass (166 of the 223
+# clamped pipelines blend SRC_ALPHA / INV_SRC_ALPHA) produces NaN there. The lamp's disc came from the clamp on its
+# additive lights: all seven candidate pixel shaders blend ONE/ONE. gta4_renut_clamp_7e3_skip_additive keeps the clamp
+# off on a colour ONE/ONE/ADD target only: each class of pipeline as a console run already showed it right (the lights
+# as MAX-A L3 / MAX-B, everything else as U17 / MAX-A). Rollback: gta4_renut_clamp_7e3_skip_additive = false (MAX-A) or
+# dishonored_renut_clamp_7e3 = false (MAX-B) in gta4.toml.
+dishonored_renut_clamp_7e3 = true
+gta4_renut_clamp_7e3_skip_additive = true
+# U18 MAX-B: port 161's vertex texture barrier ON for GTA IV (the base ships it off: a fix from fnxf_xiii, whose flare
+# blinked). deko3d's Fragments barrier of a texture made readable does not hold vertex work back; 124 of GTA IV's 666
+# vertex shaders sample textures, 34 of them in the U18 MAX-A runs, some with five depth taps around a point (the lights'
+# visibility test, e.g. vs_44297F746E7C4B27). Small lights outside (a door lamp, neon) switched on and off between
+# frames 120 ms apart with the camera still (run L3, 141 s). A HYPOTHESIS for that blinking, to be checked by the MAX-B
+# run: a draw whose vertex shader samples textures waits for the GPU's earlier writes (a Primitives barrier, only after
+# a write since the last one). Rollback: banjo_deko3d_vertex_texture_barrier = false in gta4.toml.
+# U19 (section 2.29): MAX-B L (on) against V0 (off): 9,684 against 3,861 Primitives barriers in ~210 s, the GPU's ms a
+# frame the same; the glass blinked black in both (not this). The outside lights' blinking was not in view (daylight):
+# still a hypothesis, kept on (no measured cost).
+banjo_deko3d_vertex_texture_barrier = true
+# U24 (2026-11-20, docs/switch-port/22 section 9): the EDRAM depth restore back ON for GTA IV. The base's port 202 (merged in
+# U23) turned sasrt_renut_depth_restore off by default (Sonic 4's sky); GTA IV draws its resolved depth back as colour
+# (the depth-words copy, gta4_renut_depth_restore_stencil_fast) and needs it. U23's console runs, all three stages: the
+# scene see-through but for the sky, no "EDRAM depth restore" line in the logs (U22: present) and a depth hand-over at
+# every frame from the first gameplay frame (U22: never). The PC (D3D12) shows the same log difference: 0 restores with it
+# off, 12 with it on (out/u24/pc-restore-off, pc-restore-on). Rollback: sasrt_renut_depth_restore = false in gta4.toml.
+sasrt_renut_depth_restore = true
+
+# U23 (2026-11-20, docs/switch-port/22 section 8): U22's inexact audio natives on by default. Console, U22, the street
+# on foot, one session: the mixer 4.43 ms a block and 82.6 % of a core with them off (segment 5, 62 s, 67 requests
+# without data) against 3.38 ms and 63.4 % with them on (segment 7, 60 s, 0 without data; car and cutscene 3.30 / 3.0
+# ms); the player heard no difference (voices, sirens, engines, radio). Rollback: each key false / 0 in gta4.toml, or
+# the menu's "Audio, inexact (U22)" group.
+gta4_anx_mix_floor = 0.0001
+gta4_anx_mix_silent = true
+gta4_anx_filter_silent = true
+gta4_anx_mc_filter = true
+gta4_anx_shaper = true
+gta4_anx_resampler = true
+gta4_anx_reverb_idle = 16
+# U23: the voice filter 828C2D28 (16 % of the mixer's core in U18) as a NEON pipeline, one lane a biquad stage. Exact: the
+# host test (tools/ultimate/test_audio_nx.cpp) gives the listing's order bit for bit, and the PC's in-game check
+# (gta4_anx_voice_verify) compares it with the exact native call by call. Rollback: gta4_anx_voice_filter = false.
+gta4_anx_voice_filter = true
+# U25 (2026-11-21, doc 22 section 10): two U24 keys on by default after the U24 console A/B (the street, the same place,
+# two pairs each, audio 100 % in every segment, nothing heard): gta4_anx_voice_fast (the voice filter's shorter chain:
+# mixer 3.07/3.08 -> 3.00/3.02 ms a block) and gta4_fpcr_one_mode = 2 (the flush mode kept on in the audio threads, no
+# msr fpcr at each VMX/FPU switch: 3.07/3.08 -> 2.97/2.92 ms). Rollback: false / 0 in gta4.toml, or t4_preset "U24base".
+gta4_anx_voice_fast = true
+gta4_fpcr_one_mode = 2
+# U23: the base's docs/render-thread-turn-offs.md (blur-nx's, 2026-11-20): a key that checks every draw for a case the
+# game never has. banjo_renut_stream_redeem: no "made cacheable again" line in the whole U22 session (17 minutes:
+# kitchen, street on foot and by car, a cutscene), so off (exact both ways; ~0.24 us of render thread a draw in
+# banjo-nx, ~0.8 ms a frame at GTA IV's ~3,500 draws). Rollback: banjo_renut_stream_redeem = true in gta4.toml.
+banjo_renut_stream_redeem = false
+
+# The base's Switch choices for its renderer (katamari_switch_defaults.toml), game-agnostic: the display-synchronised
+# frame limiter. The frame rate cap itself (frame_cap) is the player's option, gta4.toml.
+banjo_display_sync = true
+
+# A test NRO (U7-U8): the log stays on (logs/ beside the NRO), as the code's defaults have it: log_level "info",
+# log_file_writer true, the FPS overlay and the 1 s stall watchdog. A release turns them off (U12).
+# U43 (2026-11-30, docs/switch-port/22 section 29): the base synced to port 460 (3c2c86b3). The ports that came from this
+# port (420-444) carry our earlier fixes behind keys, some of them with the base's sizes; GTA IV's values here.
+# Port 441: GTA IV's guest physical memory is short (the console runs since run 66 used 1 MiB for all three).
+renut_ring_sink_mb = 1
+renut_vertices_scratch_mb = 1
+renut_record_heap_mb = 1
+# Port 440: the deko3d command stage on core 3 without a system core (our banjo_system_core 0), as U31-U32 had it
+# (the stage itself stays off by default, banjo_deko3d_command_stage).
+renut_stage_core3_fallback = true
+# Port 419's nine fetch-type slots make new pipeline keys: every pipeline of the U10 DKSH cache would miss and compile
+# on the console. Four, as before, until the cache is remade with the new keys.
+renut_fetch_spec_slots = 4
+
+# U44 (2026-12-01, docs/switch-port/22 section 31): from the U44 session 1's PROFILO launch (the U43 NRO, the stack
+# sampler, the same street). Each key removes work GTA IV gets nothing from; none changes what is drawn.
+# Port 394/448's out-of-range triangle test runs at every indexed draw and reads the guest's index buffer header and the
+# list's last triangle (two cache misses: the two hottest instructions of DrawStateLocked, ~3.3 % of the render thread's
+# samples) and cut nothing in the whole session (no "ssasr_oob_triangles" report line: GTA IV's lists stay in range).
+# Rollback: ssasr_oob_triangles = true in gta4.toml.
+ssasr_oob_triangles = false
+# sasrt's one_x bit (constant 926 bit 31) is set only at the dynamic range's 720 lines, so every pipeline had a 720 copy
+# and a scaled copy: ~250 compiles in play in U43, and the scaled copy drawn on the generic variant while the other
+# compiled at each crossing of 720 (46 height changes in ~5 minutes). Off: one variant at every height (the SD's cache
+# already holds the scaled ones). Rollback: sasrt_gpu_one_x = true.
+sasrt_gpu_one_x = false
+# The dynamic range on three heights (handheld 540 648 720, docked 972 1044 1080) in place of six: 540 and 648 keep the
+# two settable render scale codes for good, so with t4_drs_keep_sets (on by default) no move makes a set of targets
+# again on the render thread; a step up after 2 s of room, not 1. Rollback: banjo_renut_dynamic_steps = 4,
+# banjo_renut_dynamic_up_s = 1.0.
+banjo_renut_dynamic_steps = 1
+banjo_renut_dynamic_up_s = 2.0

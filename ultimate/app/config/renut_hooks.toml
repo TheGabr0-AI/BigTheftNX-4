@@ -1,0 +1,10 @@
+# Theft4-NX (GTA IV EU base): mid-asm hooks.
+
+# U47 AN1 (docs/switch-port/25, src/cpu/gta4_anim_lod.cpp): sub_823EBA98(director r3, entity r4, dt f1) prepares an
+# entity's motion tree and hands it to crmtScheduler. At its first instruction: true = this frame's update of a distant
+# entity is left out (its dt goes to the next one); false = the function as it was (f1 may carry the frames left out).
+[[midasm_hook]]
+name = "T4AnimLodSchedule"
+address = 0x823EBA98
+registers = ["r3", "r4", "f1"]
+return_on_true = true

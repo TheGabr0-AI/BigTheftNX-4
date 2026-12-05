@@ -1,0 +1,5 @@
+# Theft4-NX (GTA IV EU base): function boundaries and jump tables found by the base's analysis tools
+# (tools/pointer_fixpoint.py, tools/runtime_gap_resolver.py, tools/switch_check.py), each with its evidence. None yet:
+# Katamari's entries were removed with its game layer (U3).
+
+[functions]

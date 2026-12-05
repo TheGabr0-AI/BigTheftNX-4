@@ -1,0 +1,75 @@
+Theft4-NX U47 - SESSIONE 1: l'addestramento PGO della U47 (circa 25 minuti) e la cattura dei lampeggi (circa 10 minuti),
+a clock STANDARD. Documentazione: docs/switch-port/25-u47-salto.md.
+
+COSA C'E' NELLA U47 (ogni novita' ha la sua voce nel menu Debug, scheda "Debug", sezione "U47")
+ - Animazione adattiva dei personaggi lontani ("Distant animation"): oltre 30 metri dalla camera la posa si aggiorna un
+   frame si' e uno no (oltre 60 m due su tre), con lo stesso passo di tempo in totale: stessi pedoni, stesse animazioni.
+   Si spegne da sola se non riesce a leggere la camera.
+ - Collisioni: il ciclo piu' caldo della GJK (il test delle forme) in NEON, quattro vertici alla volta, risultato
+   identico ("GJK support loop native").
+ - Cattura dei lampeggi ("Flicker capture"): ogni volta che cambi la voce, 3 secondi dopo registra nel log tutti i draw
+   di 4 frame di fila. Da quei 4 frame vedo quale draw cambia texture, costanti o pipeline mentre la scena e' ferma.
+ Popolazione ORIGINALE (100 %), nessuna luce/ombra/riflesso spento, audio invariato.
+ NON c'e' ancora: renderer nativo e audio riscritti (servono i profili per funzione di questa sessione 2: vedi doc 25.7).
+
+Cartella sul PC:  C:\dev\Theft4-NX-clean\out\console-runs\u47
+NRO T (addestramento, strumentata, va piu' lenta):  theft4-ultimate-u47-pgo-training.nro
+      nome "Theft4-NX U47 - PGO training"   {BYTES_T} byte   SHA-256 {SHA_T}   build {STAMP_T}
+U46 PGO (per giocare; non ancora misurata sulla console: la U45 PGO resta la piu' veloce MISURATA, se la U46 PGO ti
+sembra piu' lenta dimmelo):  COPY_TO_SD\switch\theft4-ultimate\theft4-ultimate-u46-pgo.nro
+      nome "Theft4-NX U46 - PGO"   {BYTES_P} byte   SHA-256 {SHA_P}   build {STAMP_P}
+Cache shader: la U47 usa gli stessi shader della U46. In COPY_TO_SD c'e' la cache della TUA SD com'era alla fine della
+sessione U46 (deko3d_shaders.bin + .idx + pipeline_list.bin + deko3d_variants.txt): vale per U46 e U47. Se dopo la
+sessione U46 avevi rimesso la cache della U45, questa la sostituisce (la copia di sicurezza la fai al punto 2).
+
+CLOCK: STANDARD. CPU 1020, GPU 460.8, memoria 1331.2 MHz, PORTATILE. Nessun profilo sys-clk per questo titolo.
+
+===================================================================================================================
+PRIMA (con la scheda SD nel PC)
+===================================================================================================================
+ 1. In sdmc:/switch/theft4-ultimate/ rinomina  logs  in  logs-prima-U47  e  pgo  in  pgo-prima-U47  (se ci sono).
+ 2. Copia (non spostare) da sdmc:/switch/theft4-ultimate/  deko3d_shaders.bin  deko3d_shaders.bin.idx
+    pipeline_list.bin  deko3d_variants.txt  in  ...\u47\CACHE_SD_PRIMA\ .
+ 3. Copia TUTTO il contenuto di  ...\u47\COPY_TO_SD\switch\theft4-ultimate\  in  sdmc:/switch/theft4-ultimate/
+    (la NRO T nuova, la U46 PGO e i quattro file della cache: sovrascrivili). NON cancellare le NRO vecchie.
+    Crea i forwarder "Theft4-NX U47 - PGO training" e "Theft4-NX U46 - PGO" (Title ID nuovi).
+
+===================================================================================================================
+AVVIO 1 - ADDESTRAMENTO (NRO "Theft4-NX U47 - PGO training"), circa 25 minuti
+===================================================================================================================
+ 1. Copia  ...\u47\PGO_TRAINING\gta4.toml  sopra  sdmc:/switch/theft4-ultimate/gta4.toml .
+ 2. Controller collegati PRIMA di avviare. Cronometro dal momento in cui controlli il personaggio. Gioca normalmente:
+    ( 0:00 - 5:00) A PIEDI: la solita strada delle prove, tra la gente, muovi la telecamera.
+    ( 5:00 - 11:00) IN AUTO: strade trafficate, quartieri diversi, anche veloce; urta qualche auto/oggetto.
+    (11:00 - 14:00) COMBATTIMENTO: qualche colpo, 1-2 stelle, scappa dalla polizia.
+    (14:00 - 16:00) INTERNI: entra in un edificio/negozio/rifugio, gira, esci.
+    (16:00 - 20:00) STRADA AFFOLLATA: a piedi in mezzo ai pedoni, poi FERMO 2 minuti, telecamera ferma.
+    NON aprire il menu delle opzioni in questo avvio.
+ 3. Chiudi (HOME, X) e ASPETTA il menu della console: il profilo si scrive alla chiusura.
+ 4. SD nel PC: copia  sdmc:/switch/theft4-ultimate/logs  in  ...\u47\PGO_TRAINING\ , il file  deko3d.log  accanto, e la
+    cartella  sdmc:/switch/theft4-ultimate/pgo  in  ...\u47\PGO_TRAINING\pgo\  (IL PROFILO).
+    Sulla SD rinomina  logs  in  logs-U47-addestramento  e  pgo  in  pgo-U47 .
+
+===================================================================================================================
+AVVIO 2 - LAMPEGGI E PEDONI LONTANI (la stessa NRO "Theft4-NX U47 - PGO training"), circa 10 minuti
+===================================================================================================================
+ 1. Copia  ...\u47\AVVIO-2-LAMPEGGI\gta4.toml  sopra  sdmc:/switch/theft4-ultimate/gta4.toml .
+ 2. Avvia, carica, vai davanti a un punto che lampeggia (lampione del parco, insegna, vetro di un'auto parcheggiata,
+    cassonetto, cavi; di sera/notte se puoi). Personaggio e telecamera FERMI.
+    Apri il menu (L+R+Su), scheda "Debug", sezione "U47", voce "Flicker capture": mettila su "On", CHIUDI SUBITO il
+    menu e resta fermo 5 secondi (la cattura parte 3 secondi dopo e dura 4 frame). Annota l'ora e cosa lampeggia.
+    Ripeti davanti ad altri 2-3 oggetti diversi (ogni cambio della voce, On->Off o Off->On, e' una nuova cattura;
+    massimo 8). Se puoi, una FOTO del punto (tasto cattura).
+ 3. Pedoni lontani: cammina in una strada affollata e guarda i pedoni a 30-60 metri. Nel menu, sezione "U47", voce
+    "Distant animation": prova "Off" e "30 m" (30 m e' quello di questo avvio). Vedi differenze (scatti, pose ferme,
+    pedoni che "pattinano")? Annota.
+ 4. Chiudi (HOME, X). SD nel PC: copia  logs  in  ...\u47\AVVIO-2-LAMPEGGI\ , deko3d.log accanto, le foto in
+    ...\u47\AVVIO-2-LAMPEGGI\FOTO\ . Sulla SD rinomina  logs  in  logs-U47-lampeggi  e  pgo  in  pgo-U47-avvio2 .
+
+===================================================================================================================
+ALLA FINE
+===================================================================================================================
+ - Per giocare: la U46 PGO ("Theft4-NX U46 - PGO", toml in  ...\u47\GIOCARE-U46\gta4.toml ).
+ - Scrivimi: blocchi (minuto), scatti, audio, pedoni lontani (uguali / peggio), cosa lampeggiava a ogni cattura.
+ - Con il profilo dell'avvio 1 (se pgo_training_check.py dice OK) preparo la U47 PGO e la sessione 2: il confronto a
+   fasce (originale, ogni novita' da sola, tutte insieme, profilo per funzioni).

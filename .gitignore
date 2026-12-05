@@ -1,0 +1,33 @@
+# Game files and anything made from them: never in this repository
+*.xex
+*.xexp
+*.rpf
+*.img
+*.xma
+ultimate/app/assets/
+ultimate/app/generated*/
+ultimate/app/src/cpu/hot/gta4_*_native.inc
+game_root/
+
+# Shader caches (shaders translated from the game) and console logs
+deko3d_shaders.bin*
+pipeline_list.bin
+deko3d_variants.txt
+deko3d.log
+logs/
+sessioni/
+
+# Build outputs and binaries (releases go to GitHub Releases)
+out/
+ultimate/out/
+ultimate/app/out/
+ultimate/pgo-*/
+*.nro
+*.nso
+*.nsp
+*.elf
+*.map
+*.gcda
+*.stream
+__pycache__/
+*.pyc

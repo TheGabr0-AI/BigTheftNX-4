@@ -11,7 +11,7 @@
 param([Parameter(Mandatory = $true)][string]$Sd, [switch]$WithCache, [string]$Dest = "")
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$py = "D:\Python\python.exe"
+$py = if ($env:THEFT4_PYTHON) { $env:THEFT4_PYTHON } else { "python" }  # env.bat's variable, else the PATH's
 $src = Join-Path $Sd "switch\theft4-ultimate"
 if (-not (Test-Path $src)) { throw "$src not found: is the microSD in the PC, and is -Sd its drive (e.g. E:\)?" }
 if (-not $Dest) { $Dest = Join-Path $repo "out\raccolte" }

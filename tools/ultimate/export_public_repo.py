@@ -14,6 +14,8 @@ EXCLUDE = (
     '*.xex', '*.xexp', '*.rpf', '*.img', '*.xma', '*.wtd', '*.wdr', '*.wft', '*.sco', '*.nro', '*.nso', '*.nsp',
     '*/deko3d_shaders.bin*', '*/pipeline_list.bin', '*/deko3d_variants.txt',
     'ultimate/app/generated*', 'ultimate/app/assets/*', 'ultimate/out/*',
+    # this machine's test sessions (console packages with its paths) and its PC smoke run: not needed to build
+    'tools/ultimate/run_packages/*', 'tools/regress/pc_smoke.ps1',
 )
 GAME_MAGIC = (b'XEX2', b'RPF2', b'RPF3', b'RPF4')  # Xbox 360 executables and RAGE archives
 

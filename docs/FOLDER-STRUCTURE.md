@@ -18,8 +18,7 @@ BigTheftNX-4/
 ├── tools/
 │   ├── ultimate/                 build, packaging and analysis scripts (build_switch.bat, package_switch.py,
 │   │   │                         nro_set_icon.py, raccogli_sessioni.ps1 ...)
-│   │   ├── run_analysis/         console log readers (session_summary.py, drawlog_flicker.py, profile_fps.py ...)
-│   │   └── run_packages/         one folder per test cycle: how each console package was made
+│   │   └── run_analysis/         console log readers (session_summary.py, drawlog_flicker.py, profile_fps.py ...)
 │   └── regress/                  the regression suite (run_all.py) and the settings check (config_check.py)
 ├── docs/
 │   ├── BUILDING.md, BENCHMARKS.md, OPTIMIZATION-LOG.md, FOLDER-STRUCTURE.md

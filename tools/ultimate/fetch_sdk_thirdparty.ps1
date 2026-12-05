@@ -52,6 +52,16 @@ Copy-Item (Join-Path $FF "libavutil\ffversion.h") (Join-Path $Dest "FFmpeg\libav
 # dxc-bin holds only the headers (its .gitignore keeps bin/ and lib/ out, as sa2-nx's did). The working renderer's
 # build took them from this repository's tools/XenosRecomp/thirdparty/dxc-bin submodule (the same dxcapi.h).
 $DxcFrom = Join-Path $Repo "tools\XenosRecomp\thirdparty\dxc-bin"
+if (-not (Test-Path (Join-Path $DxcFrom "bin"))) {
+    # A repository without tools/XenosRecomp (the public one): that submodule's own dxc-bin, at the same commit.
+    $DxcFrom = Join-Path $Repo "out\dxc-bin-src"
+    if (-not (Test-Path (Join-Path $DxcFrom ".git"))) {
+        git clone https://github.com/renderbag/dxc-bin.git $DxcFrom
+        if ($LASTEXITCODE -ne 0) { throw "dxc-bin clone failed" }
+    }
+    git -C $DxcFrom checkout -q 737ac9f51c3d06f0cd1ee7e14dc065bafd52310d
+    if ($LASTEXITCODE -ne 0) { throw "dxc-bin checkout failed" }
+}
 $DxcTo = Join-Path $Repo "ultimate\app\thirdparty\reblue-XenosRecomp\thirdparty\dxc-bin"
 foreach ($sub in "bin", "lib") {
     if (-not (Test-Path (Join-Path $DxcFrom $sub))) { throw "missing $DxcFrom\$sub (git submodule update --init tools/XenosRecomp)" }

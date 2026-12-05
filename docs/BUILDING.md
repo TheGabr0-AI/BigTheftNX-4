@@ -33,6 +33,7 @@ From the repository's root, in a plain `cmd` window (one build at a time: the ge
 16 GB of RAM is the tested minimum):
 
 ```bat
+powershell -File tools\ultimate\fetch_sdk_thirdparty.ps1 :: the SDK's libraries (~350 MB, not in git) and DXC, from pinned commits
 tools\ultimate\build_generator.bat            :: the PPC -> C++ code generator (a PC tool)
 powershell -File tools\ultimate\regenerate.ps1 :: game code into ultimate\app\generated, audio natives (from YOUR xex)
 tools\ultimate\build_deko3d_tools.bat          :: uam and SPIRV-Cross for the host shaders

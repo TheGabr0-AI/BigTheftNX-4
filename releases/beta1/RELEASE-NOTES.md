@@ -8,6 +8,7 @@ A test build. Please read the [disclaimer](../../DISCLAIMER.md): no game files a
 | NRO SHA-256 | `61c024cca723cb36cf154986a5c5a168e6620f147da1f86090d5feade296f2b6` |
 | Code | commit `c52e243d209c` ("U47 PGO"), profile-guided LTO build, devkitA64 GCC 16.1.0; the same code bytes as the NRO measured on the console (`89cb969d...`), with the project's icon and title |
 | Settings | `gta4.toml`: stock clocks, 720p with dynamic resolution 540-720p, preset U47off, log level warn |
+| Source (GPL-3.0) | `BigTheftNX-4-beta1-source-c52e243.zip` attached to the release (the exact tree the NRO was built from, without game files), SHA-256 `57cbe2c86cb4974a91d5d03eb4b79744521f91eba598e33aa9f88739da236b04` |
 | Needs | your own dump of the European Xbox 360 release, `default.xex` SHA-256 `74d480d29b513793938b602e0db0b0885a19b102194da71a70db443648b18c9a` |
 
 ## Install

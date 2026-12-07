@@ -31,7 +31,7 @@ const char* PresetName(int preset) {
                                        "U40base", "U40fast", "U40aggressive", "U40prof",
                                        "U41base", "U41fast", "U41aggressive", "U41prof",
                                        "U42base", "U42fast", "U42aggressive", "U43base", "U43", "U43old", "U43nohelp", "U44ref", "U44", "U44prof", "U45", "U45trn",
-                                       "U47off", "U47gjk", "U47anim", "U47", "U47audio", "U47prof", "U47trn"};
+                                       "U47off", "U47gjk", "U47anim", "U47", "U47audio", "U47prof", "U47trn", "U50", "U51io", "U52a", "U52b"};
   static_assert(sizeof(kNames) / sizeof(kNames[0]) == kPresetCount, "a preset without a name");
   return preset >= 0 && preset < kPresetCount ? kNames[preset] : "?";
 }
@@ -87,9 +87,11 @@ std::vector<Option> Make() {
   o.push_back({"t4_core_host_render", "CPU and scheduling", "Renut render thread cores", CoreChoices(), 0, false,
                "Renut's render thread: base core 1 only; cores 0-2 let the kernel place it.", {}});
   // U40: live (gta4_threads.cpp); only U40fast / U40aggressive set it (below).
-  o.push_back({"t4_prio_mixer", "CPU and scheduling", "Mixer priority", {{"base 0x2D", "-1"}, {"0x2A", "42"}}, 0, false,
+  o.push_back({"t4_prio_mixer", "CPU and scheduling", "Mixer priority", {{"base 0x2D", "-1"}, {"0x2A", "42"}, {"0x39", "57"}}, 0,
+               false,
                "The XAudio mixer thread. 0x2A: above the XMA decoder (0x2B) and Renut's ring cleaner (0x2D), which share "
-               "core 3 with it when the mixer is there.",
+               "core 3 with it when the mixer is there. 0x39 (U52a): under the system's own threads on core 3, above "
+               "the game's workers (0x3A).",
                {}});
   o.push_back({"switch_yield_backoff", "CPU and scheduling", "Spin-wait backoff", OnOff(), 0, false,
                "Guest spin waits sleep 100 us after 16 quick yields, giving the core to the thread they wait for.",
@@ -560,6 +562,12 @@ std::vector<Option> Make() {
     }
     if (key == "gta4_anx_mix_floor") x.preset[kU47Audio] = "0.001";
     if (key == "switch_profile_stacks") x.preset[kU47Prof] = "true";
+    x.preset[kU50] = key == "t4_core_mixer" ? "0" : x.preset[kU47Off];  // U50 ST1: the mixer alone moves
+    // U51 ST2: the mixer stays alone on core 3; the streamer and the disk cache leave it for cores 0-2
+    x.preset[kU51Io] = key == "t4_core_streamer" || key == "t4_core_diskcache" ? "1" : x.preset[kU47Off];
+    // U52 ST3 (gta4_debug_options.h): the mixer under the system on core 3, or off it with the RAGE audio engine there
+    x.preset[kU52a] = key == "t4_prio_mixer" ? "57" : x.preset[kU51Io];
+    x.preset[kU52b] = key == "t4_core_rage_audio" ? "2" : x.preset[kU50];
   }
   return o;
 }

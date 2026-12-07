@@ -10,7 +10,9 @@ execute_process(COMMAND git -C "${ROOT}" rev-parse --short=10 HEAD
 if(NOT _r1 EQUAL 0 OR _commit STREQUAL "")
     set(_commit "no-git")
 endif()
-execute_process(COMMAND git -C "${ROOT}" status --porcelain --untracked-files=no
+# U53: --ignore-submodules=dirty skips scanning the 52 submodules' work trees (2.4 min in a loaded PC build, 0.9 s
+# without); a submodule moved to another commit still marks "+changes".
+execute_process(COMMAND git -C "${ROOT}" status --porcelain --untracked-files=no --ignore-submodules=dirty
                 OUTPUT_VARIABLE _dirty OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT _dirty STREQUAL "")
     string(APPEND _commit "+changes")

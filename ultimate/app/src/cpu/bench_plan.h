@@ -35,7 +35,10 @@ inline int PresetIndex(std::string_view name) {
                                       "u41base", "u41fast", "u41aggressive", "u41prof",
                                       "u42base", "u42fast", "u42aggressive", "u43base", "u43", "u43old", "u43nohelp", "u44ref", "u44", "u44prof", "u45", "u45trn",
                                       // U47 (docs/switch-port/25): 65-71
-                                      "u47off", "u47gjk", "u47anim", "u47", "u47audio", "u47prof", "u47trn"};
+                                      "u47off", "u47gjk", "u47anim", "u47", "u47audio", "u47prof", "u47trn",
+                                      "u50",   // U50 (docs/switch-port/29): 72
+                                      "u51io",   // U51 (docs/switch-port/30): 73
+                                      "u52a", "u52b"};  // U52 (docs/switch-port/31): 74, 75
   for (int i = 0; i < int(sizeof(kKeys) / sizeof(kKeys[0])); ++i)
     if (k == kKeys[i]) return i;
   return -1;

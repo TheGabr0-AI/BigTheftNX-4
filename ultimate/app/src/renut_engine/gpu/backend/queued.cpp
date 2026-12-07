@@ -1735,16 +1735,19 @@ constexpr TouchBitTable kTouchBit = MakeTouchBitTable();
 static_assert(std::popcount(kTouchBit.short_bits & kReadTouchBits) <= 1);
 // theft4-nx (U45): the touch bits of GTA IV's two chunks whose changes nothing marks (the sparse check's misses in
 // every U43-U44 console run: +12608 0x3140 and +12672 0x3180), compared at every marked delta (t4_marked_tail_compare).
+// theft4-nx (U50, docs/switch-port/29 SC1): and +12544 0x3100, the texture words, learnt in all 5 U49 console runs 1-2
+// minutes in; until then a draw could take the texture words of up to 255 draws before (wrong textures at the start).
 constexpr uint64_t MakeAlwaysCompareBits() {
   uint64_t m = 0;
   for (u32 b = 0; b < 64; ++b)
-    if (((kReadTouchBits >> b) & 1) && (kTouchBit.at[b] == 0x3140 || kTouchBit.at[b] == 0x3180))
+    if (((kReadTouchBits >> b) & 1) &&
+        (kTouchBit.at[b] == 0x3100 || kTouchBit.at[b] == 0x3140 || kTouchBit.at[b] == 0x3180))
       m |= uint64_t(1) << b;
   return m;
 }
 constexpr uint64_t kAlwaysCompareBits = MakeAlwaysCompareBits();
 std::atomic<uint64_t> g_learned_compare{0};  // MarkMissed
-static_assert(std::popcount(kAlwaysCompareBits) == 2, "GTA IV's 0x3140 and 0x3180 chunks are read touch chunks");
+static_assert(std::popcount(kAlwaysCompareBits) == 3, "GTA IV's 0x3100, 0x3140 and 0x3180 chunks are read touch chunks");
 [[gnu::always_inline]] inline uint64_t AlwaysCompareBits() {
   static std::atomic<int8_t> latch{0};
   return ::rex::LatchedFlag(latch, [&] { return bool(REXCVAR_GET(t4_marked_tail_compare)); })

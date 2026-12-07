@@ -15,8 +15,8 @@
 // the view only with the sun under ~10 degrees), every other call, two in three beyond 40 m; N >= 20 = also in view
 // beyond N metres, every other call. Each entity has its own phase (no frame where all of them skip). Nearer ones,
 // and any entity whose position or the camera cannot be read, run every frame. Population, models and the
-// animations themselves are untouched. The view axis is c14 of gViewInverse; its sign is learnt from the player (the
-// entity nearest the camera, always in front of it) and nothing behind is thinned until it is.
+// animations themselves are untouched. The view axis is c14 of gViewInverse, the camera looking along -c14 (U49 AN3:
+// fixed; U48 learnt the sign and got it wrong for seconds at a time, see g_axis_sign).
 //
 // The camera: the GTA IV render thread's draws into the G-buffer (z written, viewport 1280x720, a second render
 // target bound) carry RAGE's gViewInverse in vertex constants c12-c15 (row-major: c15 = the camera's position); one
@@ -56,8 +56,13 @@ namespace {
 
 std::atomic<uint32_t> g_cam_seq{0};
 std::atomic<float> g_cam_x{0}, g_cam_y{0}, g_cam_z{0};
-std::atomic<float> g_axis_x{0}, g_axis_y{0}, g_axis_z{0};  // gViewInverse row 2 (c14): the view axis, sign unknown
-float g_axis_sign = 0.0f;  // +1/-1 once the player (in front) has said which way the axis points; 0 = not yet
+std::atomic<float> g_axis_x{0}, g_axis_y{0}, g_axis_z{0};  // gViewInverse row 2 (c14): the view axis
+// U49 AN3: RAGE's camera looks along -c14 (gViewInverse's third row is the view's +z, behind the lens), so in front means
+// against c14. U48 learnt the sign from the entity nearest the camera, taken for the player: the U48 control launch
+// learnt it 45 times in 10 minutes, 22 of them the wrong way (a passer-by or a prop behind the lens, R3's camera), and
+// for those seconds everything in view beyond 10 m was thinned (the hopping pedestrians). The sign is fixed now; the
+// nearest entity only checks it: lying clearly behind, nothing is thinned for that window (fail-safe, never flipped).
+constexpr float g_axis_sign = -1.0f;
 constexpr float kBehindM = 10.0f;
 
 // Behind: more than kBehindM behind the camera plane, the player's side being "in front"; unknown axis: never.
@@ -69,7 +74,15 @@ constexpr uint8_t Period(bool behind, float d2, int32_t near_m) {
   return near_m >= 20 && d2 >= float(near_m) * float(near_m) ? 2 : 1;
 }
 static_assert(!Behind(1.0f, 5.0f) && !Behind(0.0f, -50.0f) && !Behind(1.0f, -9.0f), "front, axis unknown, too near");
-static_assert(Behind(1.0f, -15.0f) && Behind(-1.0f, 15.0f) && !Behind(-1.0f, -15.0f), "the learnt sign decides");
+static_assert(Behind(1.0f, -15.0f) && Behind(-1.0f, 15.0f) && !Behind(-1.0f, -15.0f), "the sign decides");
+static_assert(Behind(g_axis_sign, 15.0f) && !Behind(g_axis_sign, -50.0f), "AN3: along c14 is behind, against in front");
+// AN3's check of the fixed sign: the window's nearest entity (within 12 m, clearly on the axis) lying behind the lens.
+constexpr bool NearestBehind(float nearest_m, float along) {
+  return nearest_m < 12.0f && along * g_axis_sign < -0.5f * nearest_m;
+}
+static_assert(NearestBehind(4.0f, 3.5f) && !NearestBehind(4.0f, -3.5f) && !NearestBehind(4.0f, 1.0f) &&
+                  !NearestBehind(20.0f, 15.0f),
+              "behind and clearly on the axis only");
 static_assert(Period(true, 15.0f * 15.0f, 1) == 2 && Period(true, 50.0f * 50.0f, 1) == 3, "behind: 2, beyond 40 m 3");
 static_assert(Period(false, 100.0f * 100.0f, 1) == 1 && Period(false, 100.0f * 100.0f, 0) == 1, "in view: every frame");
 static_assert(Period(false, 100.0f * 100.0f, 80) == 2 && Period(false, 60.0f * 60.0f, 80) == 1, "in view far: 2");
@@ -175,7 +188,7 @@ void LogEvery10s() {
               g_stats.calls, g_stats.skipped,
               g_stats.calls ? 100.0 * double(g_stats.skipped) / double(g_stats.calls) : 0.0, g_stats.near_run,
               g_stats.mid_run, g_stats.far_run, g_stats.unknown, g_stats.behind, g_stats.in_view_far, g_stats.in_view,
-              g_axis_sign == 0.0f ? "not learnt" : g_axis_sign > 0.0f ? "+c14" : "-c14", g_stats.no_camera,
+              "-c14 (fixed, AN3)", g_stats.no_camera,
               g_trusted ? "trusted" : "NOT trusted", g_cam_x.load(), g_cam_y.load(), g_cam_z.load(), g_cam_seq.load(),
               REXCVAR_GET(t4_anim_lod_m));
   g_stats = Stats{};
@@ -249,26 +262,22 @@ bool T4AnimLodSchedule(PPCRegister& r3, PPCRegister& r4, PPCRegister& f1) {
   const float d2 = dx * dx + dy * dy + dz * dz;
   const float along = dx * g_axis_x.load(std::memory_order_relaxed) + dy * g_axis_y.load(std::memory_order_relaxed) +
                       dz * g_axis_z.load(std::memory_order_relaxed);  // signed distance along c14
-  // The self-check: some entity (the player among them) within 40 m of the camera in each window of 512 calls. The
-  // nearest one (the player, in front) also tells which way c14 points, when it lies clearly on the axis.
+  // The self-check: some entity (the player among them) within 40 m of the camera in each window of 512 calls, and
+  // (AN3) the nearest one not lying clearly behind the lens (else the fixed sign, or the camera read, is not to be
+  // trusted for this window: every entity every frame).
   if (d2 < g_window_nearest) {
     g_window_nearest = d2;
     g_window_along = along;
   }
   if (++g_window_calls >= 512) {
     const float dn = std::sqrt(g_window_nearest);
-    if (dn < 12.0f && std::fabs(g_window_along) > 0.5f * dn) {
-      const float sign = g_window_along > 0.0f ? 1.0f : -1.0f;
-      if (sign != g_axis_sign)
-        REXLOG_INFO("[anim-lod] view axis learnt: the player is {} c14 ({:.1f} m along it, {:.1f} m away)",
-                    sign > 0.0f ? "along" : "against", g_window_along, dn);
-      g_axis_sign = sign;
-    }
-    const bool trusted = g_window_nearest < 40.0f * 40.0f;
+    const bool nearest_behind = NearestBehind(dn, g_window_along);
+    const bool trusted = g_window_nearest < 40.0f * 40.0f && !nearest_behind;
     if (trusted != g_trusted)
-      REXLOG_INFO("[anim-lod] camera and positions {} (the nearest entity of 512 calls at {:.1f} m)",
-                  trusted ? "trusted: distant animation thinned" : "NOT trusted: every entity every frame",
-                  std::sqrt(g_window_nearest));
+      REXLOG_INFO("[anim-lod] camera and positions {} (the nearest entity of 512 calls at {:.1f} m, {:.1f} m along "
+                  "c14{})",
+                  trusted ? "trusted: distant animation thinned" : "NOT trusted: every entity every frame", dn,
+                  g_window_along, nearest_behind ? ": behind the lens" : "");
     g_trusted = trusted;
     g_window_calls = 0;
     g_window_nearest = 1e30f;

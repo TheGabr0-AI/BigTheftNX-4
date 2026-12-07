@@ -12722,6 +12722,9 @@ uint64_t g_t4_cap_from = 0, g_t4_cap_until = 0;
 int g_t4_cap_taken = 0;
 bool g_t4_cap_armed = false;
 std::chrono::steady_clock::time_point g_t4_cap_at{};
+// U50 (docs/switch-port/29 DG4): the 1x1 luminance readbacks the game's CPU gets (the exposure's input) logged from a
+// capture's start, ~2 a frame and a frame or two late: 24 cover its four frames (the white-out against a normal capture).
+int g_t4_cap_readbacks = 0;
 }  // namespace
 bool T4CaptureFrameLocked(uint64_t frame) {
   const int32_t key = REXCVAR_GET(t4_glitch_capture);
@@ -12737,6 +12740,7 @@ bool T4CaptureFrameLocked(uint64_t frame) {
     g_t4_cap_from = frame + 1;
     g_t4_cap_until = frame + 5;
     ++g_t4_cap_taken;
+    g_t4_cap_readbacks = 24;
     RGPU_INFO("[drawlog] U47 flicker capture {} of at most 8: frames {} to {}", g_t4_cap_taken, g_t4_cap_from,
               g_t4_cap_until - 1);
   }
@@ -12906,10 +12910,25 @@ void DrawLog(const DrawCall &call, const Geometry &geometry, const ShaderRecord 
       s += fmt::format("{}{:08X}", b ? "." : "", uint32_t(XXH3_64bits(&regs[16 * b][0], 16 * sizeof(regs[0]))));
     return s;
   };
+  // Theft4-NX (U49 DG3): which object and which textures, not hashes: the draw's geometry (the index buffer's and stream
+  // 0's D3D objects, the first index, the base vertex) so drawlog_flicker.py pairs a draw across frames by its own mesh,
+  // and each texture slot read as slot:header:base:format:WxH:host index, so a changed tx says which slot changed and
+  // whether the game bound another texture (header, base) or the host made it again (host index alone).
+  std::string slots;
+  for (u32 bits = tex_mask; bits && fetches; bits &= bits - 1) {
+    const u32 r = u32(std::countr_zero(bits));
+    if (r >= d3d::kTextureFetchSlots)
+      break;
+    u32 w = 0, h = 0, d = 0;
+    fetches[r].Size(w, h, d);
+    slots += fmt::format("{}{}:{:08X}:{:08X}:{}:{}x{}:{:X}", slots.empty() ? "" : ",", r,
+                         device.U32(d3d::kDeviceOffsetTextures + r * 4), fetches[r].BasePage() << 12,
+                         u32(fetches[r].Format()), w, h, sc.texture_indices[0][r]);
+  }
   RGPU_INFO("[drawlog] frame {} draw {}: vs {:016X} ps {:016X} prim {} count {} -> {} {} inst {}{} target {}x{} fmt {} "
             "x{} depth {}{}{:08X} dc {:08X} sref {:06X}/{:06X} blend {:08X} mask {:X} a2c {} vfetch {} bytes, exports {} "
             "pk {:016X}; colour at {:08X}, guest colour format {} key {:X}; viewport {} {} {} {} scissor {} {} {} {} "
-            "screen space {} tx {:016X} vc {:016X} pc {:016X} vb {} pb {}",  // Theft4-NX (U22): the pipeline key's hash; ssasr-nx's format and viewport
+            "screen space {} tx {:016X} vc {:016X} pc {:016X} vb {} pb {} geo {:08X}:{:08X}:{}:{} slots {}",  // Theft4-NX (U22): the pipeline key's hash; ssasr-nx's format and viewport
             frame, ordinal++, vs ? vs->hash : 0, ps ? ps->hash : 0, call.primitive, call.count,
             geometry.indexed ? "indices" : "vertices", geometry.indexed ? geometry.index_count : geometry.vertex_count,
             geometry.instance_count, call.tessellation ? " tess" : "", c0 ? c0->width : 0, c0 ? c0->height : 0,
@@ -12920,7 +12939,9 @@ void DrawLog(const DrawCall &call, const Geometry &geometry, const ShaderRecord 
             c0 ? int((c0->color_info_word >> 16) & 0xF) : -1, key.reserved,  // ssasr-nx (2026-11-28): 1 = 8_8_8_8_GAMMA
             g_bound.viewport_set ? hv.x : -1.0f, hv.y, hv.width, hv.height, hs.left, hs.top, hs.right, hs.bottom,
             uint32_t(sc.screen_space), tx_hash, vc_hash, pc_hash, blocks(dv.m_Constants.VertexShaderF),
-            blocks(dv.m_Constants.PixelShaderF));
+            blocks(dv.m_Constants.PixelShaderF), device.U32(d3d::kDeviceOffsetIndexBuffer),
+            device.U32(d3d::kDeviceOffsetStreamSources), call.indexed ? call.start_index : call.start_vertex,
+            call.base_vertex, slots.empty() ? "-" : slots);
 }
 
 #if defined(PLUME_DEKO3D)
@@ -19613,8 +19634,11 @@ void CompleteResolveReadbacksLocked(uint32_t slot) {
         std::memcpy(guest, &big, 4);
       }
       // S4ep2-XBLA-nx: every one in and after a capture frame (the value the CPU gets, by guest address).
+      const bool t4_cap = g_t4_cap_readbacks > 0;  // U50 DG4
+      if (t4_cap)
+        --g_t4_cap_readbacks;
       if (g_resolve_readbacks_done++ < 4 || (g_resolve_readbacks_done & 0x3FF) == 0 || s4cap::g_active ||
-          s4cap::g_readback_log_frames > 0) {
+          s4cap::g_readback_log_frames > 0 || t4_cap) {
         float v;
         std::memcpy(&v, &bits, 4);
         RGPU_INFO("[renut] resolve readback {}: {} to guest {:08X} (sasrt_renut_resolve_readback)", g_resolve_readbacks_done, v,

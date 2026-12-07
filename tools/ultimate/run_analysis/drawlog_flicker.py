@@ -5,9 +5,11 @@
 
 Each capture is four frames in a row of a still scene, every draw logged with its shaders, target, state, pipeline
 key (pk), and three hashes: tx (the texture slots the two shaders read: fetch words, header, host descriptors), vc and
-pc (the vertex and pixel float constants). Draws are matched across the four frames by their pass (target, depth) and
-their order in it. In a still scene a draw whose inputs change between frames, or a draw that is there in some frames
-and not in others, is what flickers:
+pc (the vertex and pixel float constants). Draws are matched across the four frames by their pass (target, depth) and,
+since U49, by their content (shaders, counts, and the geometry's own objects from DG3) aligned in the pass, not by their
+position in it. U49 DG3 adds each texture slot (header, base, format, size, host index): a changed tx is reported with
+the slot and whether the game bound another texture or the host made the same one again. In a still scene a draw whose
+inputs change between frames, or a draw that is there in some frames and not in others, is what flickers:
   - pk changes: another pipeline (variant) for the same draw;
   - tx changes with the same shaders: another texture or another host descriptor (a texture made again, released);
   - vc/pc A-B-A: constants that alternate (two lights, two states) rather than drift (animation);
@@ -16,12 +18,13 @@ The report groups the changing draws by (vertex shader, pixel shader) and says w
 """
 import argparse
 import collections
+import difflib
 import re
 
 DRAW = re.compile(r'\[drawlog\] frame (\d+) draw (\d+): vs (\w+) ps (\w+) prim (\d+) count (\d+) -> (\w+) (\d+) inst (\d+)'
                   r'(?: tess)? target (\d+)x(\d+) fmt (-?\d+) x(\d+) depth (-?\d+) ?(?:at )?(\w+) dc (\w+) sref (\w+)/(\w+) '
                   r'blend (\w+) mask (\w+) a2c (\d+) vfetch (\d+) bytes, exports (\d+)(?: pk (\w+))?')
-EXTRA = re.compile(r' tx (\w+) vc (\w+) pc (\w+)(?: vb (\S+) pb (\S+))?')
+EXTRA = re.compile(r' tx (\w+) vc (\w+) pc (\w+)(?: vb (\S+) pb (\S+))?(?: geo (\S+) slots (\S+))?')
 GLOBAL_SHARE = 0.8  # U48 DG2: a constant block that changes in this share of the matched draws is the frame's own
 CAPTURE = re.compile(r'\[drawlog\] U47 flicker capture (\d+) of at most \d+: frames (\d+) to (\d+)')
 FIELDS = ('vs', 'ps', 'prim', 'count', 'kind', 'n', 'inst', 'w', 'h', 'fmt', 'ntargets', 'dfmt', 'daddr', 'dc', 'sref',
@@ -43,7 +46,11 @@ def read(path):
         g = m.groups()
         d = dict(zip(FIELDS, g[2:]))
         e = EXTRA.search(line, m.end())
-        d['tx'], d['vc'], d['pc'], vb, pb = e.groups() if e else ('-', '-', '-', None, None)
+        d['tx'], d['vc'], d['pc'], vb, pb, d['geo'], slots = e.groups() if e else ('-', '-', '-', None, None, None,
+                                                                                    None)
+        # U49 DG3: slot -> (header, base, format, size, host index)
+        d['slots'] = ({s.split(':')[0]: tuple(s.split(':')[1:]) for s in slots.split(',')}
+                      if slots and slots != '-' else None)
         d['blocks'] = ([('v', i, h) for i, h in enumerate(vb.split('.'))] +
                        [('p', i, h) for i, h in enumerate(pb.split('.'))]) if vb and pb else None
         frames.setdefault(int(g[0]), []).append(d)
@@ -67,6 +74,57 @@ def pattern(values):
         names.setdefault(v, 'ABCDEFGH'[len(names)] if len(names) < 8 else '?')
         labels.append(names[v])
     return ' '.join(labels)
+
+
+def draw_key(d):
+    """U49: what makes a draw the same draw in another frame (its geometry's own objects when DG3 logged them)."""
+    return (d['vs'], d['ps'], d['prim'], d['count'], d['vfetch'], d['inst'], d.get('geo'))
+
+
+def align(lists):
+    """U49: the draws of a pass matched across the frames by content, not by position: a draw that comes or goes (a
+    passer-by, a car) no longer shifts every later draw onto another object (U48's index pairing made A-B-A-A texture
+    'swaps' that were two objects). Returns (index in the first frame, [the draw in each frame]) for the draws found in
+    every frame."""
+    base = lists[0]
+    maps = [list(range(len(base)))]
+    for other in lists[1:]:
+        sm = difflib.SequenceMatcher(None, [draw_key(d) for d in base], [draw_key(d) for d in other], autojunk=False)
+        m = [None] * len(base)
+        for blk in sm.get_matching_blocks():
+            for t in range(blk.size):
+                m[blk.a + t] = blk.b + t
+        maps.append(m)
+    out = []
+    for j in range(len(base)):
+        idx = [mp[j] for mp in maps]
+        if all(i is not None for i in idx):
+            out.append((j, [lst[i] for lst, i in zip(lists, idx)]))
+    return out
+
+
+SLOT_FIELDS = ('header', 'base', 'format', 'size', 'host index')
+
+
+def slot_report(ds):
+    """U49 DG3: which slots of a draw changed across the frames, and who changed them: another header or base is
+    another texture the game bound; the host index alone is the same guest texture made again by the host."""
+    if any(not d.get('slots') for d in ds):
+        return ''
+    parts = []
+    for s in sorted({s for d in ds for s in d['slots']}, key=int):
+        vals = [d['slots'].get(s) for d in ds]
+        if len(set(vals)) == 1:
+            continue
+        if any(v is None for v in vals):
+            parts.append(f'slot {s} read in some frames only')
+            continue
+        moved = [SLOT_FIELDS[i] for i in range(len(SLOT_FIELDS)) if len({v[i] for v in vals}) > 1]
+        who = ('the game bound another texture' if {'header', 'base'} & set(moved) else
+               'the host made the same texture again' if moved == ['host index'] else 'same address, ' + '/'.join(moved))
+        parts.append(f'slot {s} {pattern(vals)} ({who}: ' +
+                     ' / '.join(':'.join(v) for v in vals) + ')')
+    return '; '.join(parts)
 
 
 def block_report(matched):
@@ -113,6 +171,7 @@ def report(frames, ids):
     groups = collections.defaultdict(lambda: collections.Counter())
     examples = {}
     structural = []
+    slot_changes = {}  # U49 DG3: (vs, ps) -> the first three texture changes' slots
     matched = []  # U48 DG2: the matched draws (one list of 4 per draw), for the constant blocks
     for k in range(npass):
         keys = [p[k][0] if k < len(p) else None for p in ps]
@@ -121,16 +180,10 @@ def report(frames, ids):
                                                             for x in keys))
             break  # the passes after a different one do not line up
         lists = [p[k][1] for p in ps]
-        n = max(len(x) for x in lists)
         if len(set(len(x) for x in lists)) > 1:
             structural.append(f'  pass {k} ({keys[0][0]}x{keys[0][1]} fmt {keys[0][2]} x{keys[0][3]}): '
                               f'draws {" / ".join(str(len(x)) for x in lists)}')
-        for j in range(n):
-            ds = [x[j] if j < len(x) else None for x in lists]
-            if any(d is None for d in ds):
-                continue
-            if len({(d['vs'], d['ps']) for d in ds}) > 1:
-                continue  # the order moved: not the same draw
+        for j, ds in align(lists):
             have_blocks = all(d['blocks'] for d in ds)
             if have_blocks:
                 matched.append((k, j, ds))
@@ -144,6 +197,8 @@ def report(frames, ids):
                     groups[key][(f, 'alternates' if len(set(vals)) == 2 and pat.split()[0] == pat.split()[-2] and
                                  len(vals) >= 3 else 'changes')] += 1
                     examples.setdefault((key, f), (k, j, pat, vals))
+                    if f == 'tx' and len(slot_changes.setdefault(key, [])) < 3:
+                        slot_changes[key].append((k, j, slot_report(ds)))
     for s in structural:
         print(s)
     block_report(matched)
@@ -157,6 +212,9 @@ def report(frames, ids):
         for (f, how) in list(c)[:3]:
             k, j, pat, vals = examples[((vs, ps_), f)]
             print(f'      e.g. pass {k} draw {j} {f}: {pat}  ({" / ".join(vals)})')
+        for k, j, text in slot_changes.get((vs, ps_), []):
+            if text:
+                print(f'      texture slots of pass {k} draw {j}: {text}')
 
 
 def main():

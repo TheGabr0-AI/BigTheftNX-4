@@ -8,13 +8,13 @@ deko3d, the Switch's native GPU API.
 > by you. This is an unofficial fan project, not affiliated with or endorsed by Rockstar Games, Take-Two Interactive
 > or Nintendo. See [DISCLAIMER.md](DISCLAIMER.md).
 
-**Status: beta 1 (test build).** Playable at stock clocks with the original population and traffic; performance and
+**Status: beta 2 (private test build).** Playable at stock clocks with the original population and traffic; performance and
 graphics work continues. Goal: 23-27 fps stable at **stock clocks** (CPU 1020 MHz, GPU 460.8 MHz, memory 1331.2 MHz),
 with visuals and gameplay equivalent to the PS3 version. Overclocked results are always reported separately.
 
 | | |
 |---|---|
-| Latest beta | [releases/beta1](releases/beta1/RELEASE-NOTES.md) |
+| Latest beta | [releases/beta2](releases/beta2/RELEASE-NOTES.md) (previous: [beta1](releases/beta1/RELEASE-NOTES.md)) |
 | Build the NRO | [docs/BUILDING.md](docs/BUILDING.md) |
 | Repository layout | [docs/FOLDER-STRUCTURE.md](docs/FOLDER-STRUCTURE.md) |
 | Benchmarks (stock and OC) | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
@@ -50,7 +50,7 @@ If you want to support the development: **https://buymeacoffee.com/gabryboy12h**
 Port per Nintendo Switch di GTA IV (versione europea Xbox 360) tramite ricompilazione statica. **Nessun file del gioco
 è incluso**: serve la propria copia, estratta personalmente. Obiettivo: 23-27 fps stabili a clock standard, con
 grafica e gameplay equivalenti alla versione PS3; i risultati in overclock sono sempre separati. Istruzioni di
-installazione nella beta ([releases/beta1](releases/beta1/RELEASE-NOTES.md)), compilazione in
+installazione nella beta ([releases/beta2](releases/beta2/RELEASE-NOTES.md)), compilazione in
 [docs/BUILDING.md](docs/BUILDING.md). Donazioni: https://buymeacoffee.com/gabryboy12h
 
 ## Credits

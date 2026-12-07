@@ -105,6 +105,8 @@ if /i "%FLAVOUR%"=="guard" (
   set "BUILD_DIR=%ULT%\app\out\switch"
   set "FLAVOUR_ARGS=-DSASRT_HOT_GUARD_FORMS=OFF -DSASRT_HOT_IN_PLACE=ON"
 )
+rem U52f: THEFT4_BUILD_DIR (optional) builds the flavour in a folder of its own, leaving the flavour's folder as it is
+if not "%THEFT4_BUILD_DIR%"=="" set "BUILD_DIR=%THEFT4_BUILD_DIR%"
 set "COMMIT="
 for /f "delims=" %%C in ('git -C "%ULT%\.." rev-parse --short^=12 HEAD') do set "COMMIT=%%C"
 if "%COMMIT%"=="" (

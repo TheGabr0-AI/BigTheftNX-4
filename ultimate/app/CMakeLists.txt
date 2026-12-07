@@ -273,6 +273,12 @@ set(RENUT_SOURCES
     src/cpu/t4_bench.cpp
     # Theft4-NX (U41): GTA IV's population density multipliers by live keys (t4_density_*).
     src/cpu/gta4_population.cpp
+    # Theft4-NX (U52 DG5, docs/switch-port/31): GTA IV's streaming loader sampled once a frame (t4_stream_diag).
+    src/cpu/gta4_stream_diag.cpp
+    # Theft4-NX (U52f, docs/switch-port/31): WS1, the water surface the water shader reads (t4_water_surface_fix), and
+    # ST4, the streaming loader's finished slots completed first (t4_stream_ooo).
+    src/cpu/gta4_water_surface.cpp
+    src/cpu/gta4_stream_ooo.cpp
     # Theft4-NX (U47, docs/switch-port/25): distant characters' animation at a lower rate (AN1, the mid-asm hook of
     # config/renut_hooks.toml) and the GJK support loop's key (GJ1, cpu/hot/gta4_gjk_native.h).
     src/cpu/gta4_anim_lod.cpp
@@ -903,6 +909,7 @@ endif()
 if(REXGLUE_PLATFORM_SWITCH)
     option(BANJO_SWITCH_LTO "Link-time optimisation of the game code, the app and Renut's renderer (Switch)" OFF)
     set(BANJO_SWITCH_LTO_JOBS "4" CACHE STRING "Parallel LTRANS jobs of the Switch LTO link")
+    set(BANJO_SWITCH_LTO_CACHE "" CACHE PATH "Incremental LTO cache folder (-flto-incremental, U53); empty: off")
     option(BANJO_SWITCH_IPA_PTA "-fipa-pta at the Switch LTO link (sa2-nx and UnleashedRecomp-NX use it)" OFF)
     set(BANJO_SWITCH_INLINE_AUTO "64" CACHE STRING
         "max-inline-insns-auto of the game code with a profile (empty: the compiler's)")
@@ -951,6 +958,12 @@ if(REXGLUE_PLATFORM_SWITCH)
         if(BANJO_SWITCH_IPA_PTA)
             list(APPEND _banjo_lto_compile -fipa-pta)
             list(APPEND _banjo_lto_link -fipa-pta)
+        endif()
+        # U53: GCC's incremental LTO (GCC 15+): an LTRANS partition whose input is unchanged reuses its cached object,
+        # the same code; the whole-program analysis still runs. The cache has no file locks on Windows: one link at a time.
+        if(BANJO_SWITCH_LTO_CACHE)
+            file(MAKE_DIRECTORY "${BANJO_SWITCH_LTO_CACHE}")
+            list(APPEND _banjo_lto_link "-flto-incremental=${BANJO_SWITCH_LTO_CACHE}")
         endif()
         foreach(target ${_banjo_opt_targets})
             if(TARGET ${target})

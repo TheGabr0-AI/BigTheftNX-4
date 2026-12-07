@@ -28,6 +28,21 @@ enum Preset {
   // each; U47 both; U47audio = U47 with the inaudible-route floor at -60 dB; U47prof = U47 with the stack sampler;
   // U47trn = U45trn with both (the training NRO).
   kU47Off, kU47Gjk, kU47Anim, kU47, kU47Audio, kU47Prof, kU47Trn,
+  // U50 (docs/switch-port/29 ST1): U47off with the mixer on its base cores (0-2), U47trn's layout: with the mixer's
+  // 0x2D on core 3 alone (U47off) a read of the SD took 3.5-9.3 ms at stock clocks (2.5-6.8 MB/s while reading), with
+  // it on 0-2 1.0 ms (U48 launch 5, stock) and 0.9 (U47 PGO overclocked): the streamer and the disk cache prefer core 3.
+  kU50,
+  // U51 (docs/switch-port/30 ST2): U47off with the streamer and the disk cache on cores 0-2 ("1") and the mixer still
+  // alone on core 3: U50's fast reads without moving the mixer (U50 launch 2: 20.9 fps against 25.7).
+  kU51Io,
+  // U52 (docs/switch-port/31 ST3): U51's console data: the SD reads stay slow (4.1-4.6 ms) with the streamer off core 3
+  // and fast (0.96 ms, U50) only with the mixer off it, where Horizon's own services run; the audio gaps come with the
+  // four cores full and the mixer above 58 % of one. U52a = U51io with the mixer on core 3 at 0x39 (57): under the
+  // system's threads (the SD's service may preempt it), still above every game thread that can run there (task and
+  // animation workers 0x3A, the rest 0x3B). U52b = U50 (the mixer on cores 0-2) with the RAGE audio engine (15-35 % of a
+  // core, 0x3B) on core 3 only, giving cores 0-2 back part of what the mixer takes.
+  kU52a,
+  kU52b,
   kPresetCount
 };
 // U45trn = U45 with the mixer on its base cores (0-2), for the instrumented PGO training NRO only: its mixer costs 60-85 %

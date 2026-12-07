@@ -30,6 +30,7 @@
 #include "bench_plan.h"
 #include "gta4_debug_options.h"
 #include "gta4_population.h"
+#include "gta4_stream_diag.h"
 #include "gta4_threads.h"
 
 namespace theft4 {
@@ -494,6 +495,7 @@ void SamplerMain(void*) {
 
 void OnGameFrame() {
   theft4::population::OnGameFrame();  // U41: t4_density_* (five guest floats)
+  theft4::stream_diag::OnGameFrame();  // U52 DG5: the streaming loader's slots (t4_stream_diag)
   const uint64_t n = g_frames.load(std::memory_order_relaxed);
   const uint64_t now = NowNs();
   g_frame_ns[n % kRing].store(now, std::memory_order_relaxed);

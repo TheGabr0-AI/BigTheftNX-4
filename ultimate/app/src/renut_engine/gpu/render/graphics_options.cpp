@@ -209,10 +209,17 @@ bool LatchGraphicsOptionsLocked() {
 }
 
 RenderScale SurfaceRenderScale(const d3d::SurfaceDesc &desc, RenderScale resolution) {
-  if ((u32(desc.SurfaceInfo) >> 16) & 3)
-    return resolution;  // multisampled: the scene's
   const u32 width = d3d::SurfaceWidth(desc.Size);
   const u32 height = d3d::SurfaceHeight(desc.Size);
+  if (const u32 msaa = (u32(desc.SurfaceInfo) >> 16) & 3) {
+    // U51 (the console's white-out): a 4x (2x) view whose sample grid (2x2 / 1x2 pixels a pixel) is a post-processing
+    // buffer takes that buffer's 1x, or SampleGridAliasLocked (keyed on the scale code) never finds it below 720 lines:
+    // GTA IV's 160x90 and 20x20 luminance views over its 320x180 and 80x45 targets were resolved from images nothing
+    // draws, the measured luminance was 0 and the exposure stayed at its limit.
+    if (IsDeko3D() && IsPostProcessBuffer(desc, msaa == 2 ? width * 2 : width, height * 2))
+      return {};
+    return resolution;  // multisampled: the scene's
+  }
   if (IsShadowMap(desc, width, height))
     return g_latched.shadow_follows_resolution ? resolution : g_latched.shadow_scale;
   if (g_latched.full_ambient_occlusion && IsAmbientOcclusion(desc, width, height))

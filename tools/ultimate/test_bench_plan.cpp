@@ -118,6 +118,12 @@ int main() {
   CHECK(PresetIndex("U47off") == 65);  // U47
   CHECK(PresetIndex("U47trn") == 71);
   CHECK((ParsePlan("U47off,U47,U47gjk,U47anim,U47audio,U47prof") == std::vector<int>{65, 68, 66, 67, 69, 70}));
+  CHECK(PresetIndex("U50") == 72);  // U50
+  CHECK((ParsePlan("U47off,U50,U47off,U50") == std::vector<int>{65, 72, 65, 72}));
+  CHECK(PresetIndex("U51io") == 73);  // U51
+  CHECK((ParsePlan("U47off,U51io,U47off,U51io") == std::vector<int>{65, 73, 65, 73}));
+  CHECK(PresetIndex("U52a") == 74 && PresetIndex("u52b") == 75);  // U52
+  CHECK((ParsePlan("U47off,U52a,U52b,U47off,U52a,U52b") == std::vector<int>{65, 74, 75, 65, 74, 75}));
 
   if (g_failed) {
     std::printf("%d check(s) failed\n", g_failed);

@@ -39,7 +39,43 @@ def main():
     assert 'renut_diag_ps_constants = "00000000000000B1:80-95"' in s, s
     assert 'B0: pc80' not in s and 'B2: pc80' not in s, s
     assert 'vc changes' not in s and 'pc changes' not in s, s  # the whole-array hashes are left out with blocks
+    dg3_case()
     print('drawlog_flicker_test PASS')
+
+
+def dg3_line(frame, draw, count, geo, tx, slots):
+    return line(frame, draw, '00000000000000C0', ['00000000'] * 16).replace(
+        'count 6 ', f'count {count} ').replace('tx 0000000000000001', f'tx {tx}').rstrip('\n') + \
+        f' geo {geo} slots {slots}\n'
+
+
+def dg3_case():
+    """U49: a passer-by's draw only in frame 11 (count 9) must not pair the window (count 6) with anything else, and
+    the window's one-frame texture change must be named: slot 2, another header and base (the game's binding); the
+    wall's change of host index alone: the host made the same texture again."""
+    text = '[drawlog] U47 flicker capture 1 of at most 8: frames 10 to 13\n'
+    for f in range(10, 14):
+        draws = []
+        if f == 11:
+            draws.append((9, '00000011:00000022:0:0', 'FF', '0:0000E000:00E00000:18:64x64:7'))  # the passer-by
+        win = '2:0000A000:00A00000:18:256x256:5' if f != 12 else '2:0000B000:00B00000:18:256x256:9'
+        draws.append((6, '00000001:00000002:0:0', 'AA' if f != 12 else 'BB', win))  # the window: A A B A
+        wall = '0:0000C000:00C00000:18:128x128:' + ('3' if f < 12 else '4')
+        draws.append((12, '00000003:00000004:0:0', 'CC' if f < 12 else 'DD', wall))  # the wall: host index 3 -> 4
+        for d, (count, geo, tx, slots) in enumerate(draws):
+            text += dg3_line(f, d, count, geo, tx, slots)
+    with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as t:
+        t.write(text)
+    frames, _ = df.read(t.name)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        df.report(frames, list(range(10, 14)))
+    os.remove(t.name)
+    s = out.getvalue()
+    assert 'slot 2 A A B A (the game bound another texture' in s, s
+    assert 'slot 0 A A B B (the host made the same texture again' in s, s
+    assert 'draws 2 / 3 / 2 / 2' in s, s  # the passer-by, as a structural change, not a texture swap
+    assert '00E00000' not in s, s  # never paired with the window
 
 
 if __name__ == '__main__':

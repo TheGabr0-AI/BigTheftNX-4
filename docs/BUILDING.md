@@ -74,3 +74,50 @@ title of an NRO already built without touching its code (a PGO build stays valid
 
 More detail: `docs/switch-port/20-ultimate-base-migration.md` (the base), `24-u46-preparazione.md` and
 `25-u47-salto.md` (PGO cycle), `27-beta1.md` (beta).
+
+## 6. Title update 8 (TU8): the C8T final beta
+
+From the C8T final beta on, `ultimate/` is generated from the **title update 8** executable. Sections 1, 3 (tools),
+4 and 5 apply as they are; what changes:
+
+1. **The executable.** `ultimate\app\assets\default.xex` is your title update 8 `default.xex` with the update applied,
+   not the disc's:
+
+   ```
+   certutil -hashfile ultimate\app\assets\default.xex SHA256
+   a6f50cae2c622b5ce2ec50256f30454a17ab9f37e47ae2d525c273bbd22585fc
+   ```
+
+   The function lists in `ultimate/app/config/` (including `gta4_tu8_gaps.toml`) and every code-word check in
+   `ultimate/app/src/cpu/` are for this file.
+2. **The code generator.** `tools\ultimate\regenerate_tu8.ps1` runs `ultimate\codegen-pinned-1203\rexglue.exe`
+   (with its `rexruntime.dll`). Build them with `tools\ultimate\build_generator.bat` and copy the two files from
+   `ultimate\sdk\out\win-amd64\` there. A separate folder, so that a later PC build cannot replace the DLL under
+   the generator.
+3. **Generate and build:**
+
+   ```bat
+   powershell -ExecutionPolicy Bypass -File tools\ultimate\regenerate_tu8.ps1 -Manifest regen-tu8.txt
+   set THEFT4_TU8_COMMIT=<the commit you build>
+   tools\ultimate\build_switch_tu8.bat lto
+   ```
+
+   `build_switch_tu8.bat` takes the same flavours as `build_switch.bat` (`lto`, `pgogen`, `pgo`). Optional settings:
+   - `THEFT4_BUILD_DIR`: a build folder of its own;
+   - `THEFT4_PGO_DIR`: the profile folder, for `pgo`.
+
+   The commit is stamped from `THEFT4_TU8_COMMIT`, because the TU8 tree was developed outside a git repository at
+   the root.
+4. **Shaders.** The C8T NRO's package (`ultimate\app\out\renut_switch`) holds 1429 shaders:
+   - the 1370 of the European release, as beta 2's tools translated them;
+   - title update 8's 59, translated by the same XenosRecomp from your TU8 files.
+
+   A package regenerated entirely with today's XenosRecomp differs from beta 2's in some shader texts. The first
+   start then compiles them on the console.
+5. **PGO.** `pgogen` writes its profile to the `pgo-inplace` path compiled into the NRO. Merge the console's streams
+   into `ultimate\pgo-inplace` (`ultimate\tools\pgo_merge.py`), copy it to `ultimate\pgo-<name>`, and build `pgo`
+   with `THEFT4_PGO_DIR` on exactly the same `app\generated` (the same regeneration as the `pgogen` build).
+6. **On the SD card**, next to the NRO:
+   - `update/`: the title update's files, with `default.xex`;
+   - `dlc/`: optional;
+   - the disc's files in `game_root/` or in `sdmc:/switch/theft4/game/`.

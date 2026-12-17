@@ -1,12 +1,12 @@
 // Theft4-NX (2026-11-13, docs/switch-port/20 section 2.14): GTA IV's job workers poll their job's queue without ever
 // giving up the core.
 //
-// sub_828E2350 is the loop of each of the game's three job worker threads (run U8-B's stack samples: more than half of
+// sub_82954A98 is the loop of each of the game's three job worker threads (run U8-B's stack samples: more than half of
 // their active samples in it and in the spinlock it takes, about 45 % of a core in all, on the three cores the game
-// shares with the audio mixer and the main thread). Each pass takes the spinlock at 0x8312F23C (sub_82221358: a
-// compare-and-swap, then a counting delay of 8 to 1,024 steps, never a yield), claims up to *0x82A939D4 items from the
-// shared index at 0x83130250 against the job's total (*(*(ctx+20)+8)), releases the lock, runs the claimed items
-// (sub_828E1F68) and goes round again until the job's byte +12 says it is over. With nothing left to claim a worker goes
+// shares with the audio mixer and the main thread). Each pass takes the spinlock at 0x831CC9BC (sub_821D5F70: a
+// compare-and-swap, then a counting delay of 8 to 1,024 steps, never a yield), claims up to *0x82B1B1A4 items from the
+// shared index at 0x831CD9D0 against the job's total (*(*(ctx+20)+8)), releases the lock, runs the claimed items
+// (sub_829546B0) and goes round again until the job's byte +12 says it is over. With nothing left to claim a worker goes
 // straight back to the lock: three of them do, on three cores the 360 gave six hardware threads.
 //
 // This hook is the generated function's own statements (app/generated/renut_recomp.140.cpp, same macros and the same
@@ -15,7 +15,15 @@
 // still open, rex::thread::MaybeYield() (the SDK's polling-wait policy, switch_yield_backoff: a yield, then 100 us sleeps
 // for a thread that keeps polling). The guest sees only time pass, as when its thread is not scheduled. The function is
 // reached only through the function table (no generated code calls it directly), so this strong definition replaces the
-// weak sub_828E2350 at link time and no generated file changes. gta4_job_poll_yield = false: the original loop.
+// weak sub_82954A98 at link time and no generated file changes. gta4_job_poll_yield = false: the original loop.
+//
+// C8T (2026-12-17): the TU8 port had remapped this file's hex addresses but not the generator's DECIMAL immediates
+// (lis/addi pairs written as `r26.s64 = -2102853632`): the loop below still took the EU build's lock (0x8312F23C),
+// index (0x83130250) and chunk (0x82A939D4), so on TU8 the three physics workers claimed the broadphase's collision
+// pairs from a word the game never resets, and wrote two words that are not theirs. Now the TU8 generated function's
+// own immediates (app/generated sub_82954A98: lis 0x831D / 0x82B2 with -13892, -9776, -20060), tied by static_assert
+// to the addresses U43's helper uses (kLock, kIndex, kChunk below). out/c7t/fix/audit_hook_copies.py checks every
+// hand copy against its TU8 generated function.
 #include "renut_pch.h"
 
 #include <atomic>
@@ -34,19 +42,19 @@
 #endif
 
 REXCVAR_DEFINE_BOOL(gta4_job_poll_yield, true, "Theft4/CPU",
-                    "GTA IV's job workers (sub_828E2350): a pass that claims no item of a job still open gives up the "
+                    "GTA IV's job workers (sub_82954A98): a pass that claims no item of a job still open gives up the "
                     "core (rex::thread::MaybeYield, switch_yield_backoff) before polling again; false: the original "
                     "loop, which polls without pause")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // Theft4-NX (U43, docs/switch-port/22 section 29.5): the main thread runs the rest of the job it waits for. The job is
-// RAGE's physics broadphase: sub_828E4288 (the main thread) appends collision pairs to it (48-byte entries at
-// *(*(job+20)+0), the count at +8) while sub_828E2500 has started *0x82A939D0 tasks running sub_828E2350 (above), which
-// claim them; then it closes the job (byte +12 = 1) and sub_828E35D0 waits for all the tasks (sub_827EE320 ->
+// RAGE's physics broadphase: sub_829569E0 (the main thread) appends collision pairs to it (48-byte entries at
+// *(*(job+20)+0), the count at +8) while sub_82954C48 has started *0x82B1B1A0 tasks running sub_82954A98 (above), which
+// claim them; then it closes the job (byte +12 = 1) and sub_82955D10 waits for all the tasks (sub_8285D170 ->
 // WaitForMultipleObjects, wait-all) before its post-pass. U41's wait census: the main thread waited ~24 % of its time on
 // those tasks, two waits a frame each. With this key that wait first claims pairs exactly as a task does (the same
-// spin lock sub_82221358 at 0x8312F23C, the same index 0x83130250 and chunk *0x82A939D4, the same calls of
-// sub_828E1F68(job, entry +0, +8, +16)) until none is left, then waits for the tasks' last claims. A fourth worker on
+// spin lock sub_821D5F70 at 0x831CC9BC, the same index 0x831CD9D0 and chunk *0x82B1B1A4, the same calls of
+// sub_829546B0(job, entry +0, +8, +16)) until none is left, then waits for the tasks' last claims. A fourth worker on
 // the thread that would otherwise sleep: the pairs' work is unchanged, only which thread runs which pairs (the three
 // tasks already run them on any of three threads). The thread's guest registers are kept and put back whole, and the
 // host's FP control register too. Live, off by default; the U43 presets turn it on (U43nohelp: off).
@@ -54,8 +62,8 @@ REXCVAR_DEFINE_BOOL(t4_main_helps_jobs, false, "Theft4/U43",
                     "GTA IV's main thread runs the remaining physics pairs of the job it waits for (its tasks' claim "
                     "loop on its own thread) instead of sleeping until the three task workers finish them");
 
-REX_EXTERN(__imp__sub_828E1F68);
-REX_EXTERN(__imp__sub_82221358);
+REX_EXTERN(__imp__sub_829546B0);
+REX_EXTERN(__imp__sub_821D5F70);
 
 #if defined(__SWITCH__)
 // Theft4-NX (2026-11-14, U9): the SDK's semaphores (ultimate/sdk/src/core/threading_posix.cpp, threading_posix.cpp is
@@ -65,13 +73,19 @@ REXCVAR_DECLARE(bool, thread_semaphore_address_wait);
 
 namespace {
 std::atomic<bool> g_logged{false};
-std::atomic<uint32_t> g_job{0};  // U43: the job the tasks last ran (sub_828E2350's r29)
+std::atomic<uint32_t> g_job{0};  // U43: the job the tasks last ran (sub_82954A98's r29)
+// TU8 (C8T): the task count (sub_82954C48: 0x82B20000 - 20064), the chunk, the shared index and the spin lock.
+constexpr uint32_t kTaskCount = 0x82B1B1A0u, kChunk = 0x82B1B1A4u, kIndex = 0x831CD9D0u, kLock = 0x831CC9BCu;
+// The job loop's own immediates (below) name the same words, or the build stops.
+static_assert(uint32_t(-2095251456 + -13892) == kLock);
+static_assert(uint32_t(-2095251456 + -9776) == kIndex);
+static_assert(uint32_t(-2102263808 + -20060) == kChunk);
 std::atomic<uint64_t> g_helps{0}, g_helped_pairs{0};
 
 bool YieldOn() {
   static const bool on = REXCVAR_GET(gta4_job_poll_yield);
   if (!g_logged.exchange(true, std::memory_order_relaxed)) {
-    REXLOG_INFO("[gta4] job workers' poll loop (sub_828E2350): {}", on ? "an idle pass yields (gta4_job_poll_yield)"
+    REXLOG_INFO("[gta4] job workers' poll loop (sub_82954A98): {}", on ? "an idle pass yields (gta4_job_poll_yield)"
                                                                        : "the original loop (gta4_job_poll_yield off)");
 #if defined(__SWITCH__)
     REXLOG_INFO("[gta4] semaphores: {}", REXCVAR_GET(thread_semaphore_address_wait)
@@ -83,7 +97,7 @@ bool YieldOn() {
 }
 }  // namespace
 
-REX_HOOK_RAW(sub_828E2350) {
+REX_HOOK_RAW(sub_82954A98) {
 	REX_FUNC_PROLOGUE();
 	REX_R1_LOCAL();
 	PPCXERRegister xer{};
@@ -98,28 +112,28 @@ REX_HOOK_RAW(sub_828E2350) {
 	uint32_t ea{};
 	const bool yield = YieldOn();
 	REX_DEAD_DEF(r12, ctx.r12.u64 = ctx.lr);
-	ctx.lr = 0x828E2358;
+	ctx.lr = 0x82954AA0;
 	ea = -144 + r1l.u32;
 	REX_CHAIN_STORE(REX_STORE_U32(ea, r1l.u32));
 	r1l.u32 = ea; REX_R1_SYNC();
 	r25.s64 = 0;
 	r29.u64 = REX_LOAD_D_U32(ctx.r3.u32, 68);
 	g_job.store(r29.u32, std::memory_order_relaxed);  // U43: t4_main_helps_jobs
-	ctx.r8.s64 = -2095906816;
+	ctx.r8.s64 = -2095251456;  // C8T: TU8's lis r8,-31971 (0x831D0000; the EU build's was 0x83130000)
 	ctx.r11.u64 = r25.u64;
 	ctx.r10.u64 = r25.u64;
 	ctx.r9.s64 = 1;
-	r26.s64 = -2102853632;
-	r27.s64 = -2095906816;
-	r28.s64 = ctx.r8.s64 + -3524;
-loc_828E2380:
+	r26.s64 = -2102263808;  // 0x82B20000
+	r27.s64 = -2095251456;  // 0x831D0000
+	r28.s64 = ctx.r8.s64 + -13892;  // kLock
+loc_82954AC8:
 	REX_LOOP_BARRIER();
 	ctx.r9.u64 = ctx.r9.u32 & 0xFF;
 	cr6.compare<uint32_t>(ctx.r9.u32, 0, xer);
-	if (!cr6.eq) goto loc_828E2394;
+	if (!cr6.eq) goto loc_82954ADC;
 	cr6.compare<int32_t>(ctx.r10.s32, 0, xer);
-	if (!cr6.gt) goto loc_828E242C;
-loc_828E2394:
+	if (!cr6.gt) goto loc_82954B74;
+loc_82954ADC:
 	ctx.r9.u64 = REX_LOAD_D_U32(r29.u32, 20);
 	ctx.r8.u64 = ((uint32_t)(ctx.r11.u32 << 1));
 	cr6.compare<int32_t>(ctx.r10.s32, 0, xer);
@@ -127,36 +141,36 @@ loc_828E2394:
 	ctx.r11.u64 = ((uint32_t)(ctx.r11.u32 << 4));
 	ctx.r9.u64 = REX_LOAD_D_U32(ctx.r9.u32, 0);
 	ctx.r11.u64 = ctx.r11.u64 + ctx.r9.u64;
-	if (!cr6.gt) goto loc_828E23E0;
+	if (!cr6.gt) goto loc_82954B28;
 	r31.s64 = ctx.r11.s64 + 8;
 	r30.u64 = ctx.r10.u64;
-loc_828E23BC:
+loc_82954B04:
 	REX_LOOP_BARRIER();
 	ctx.r3.u64 = r29.u64;
 	ctx.r6.u64 = REX_LOAD_D_U32(r31.u32, 8);
 	ctx.r5.u64 = REX_LOAD_D_U32(r31.u32, 0);
 	ctx.r4.u64 = REX_LOAD_D_U32(r31.u32, -8);
-	ctx.lr = 0x828E23D0;
-	__imp__sub_828E1F68(ctx, base); REX_R1_ASSUMED();
+	ctx.lr = 0x82954B18;
+	__imp__sub_829546B0(ctx, base); REX_R1_ASSUMED();
 	r30.s64 = r30.s64 + -1;
 	r31.s64 = r31.s64 + 48;
 	cr6.compare<uint32_t>(r30.u32, 0, xer);
-	if (!cr6.eq) goto loc_828E23BC;
-loc_828E23E0:
+	if (!cr6.eq) goto loc_82954B04;
+loc_82954B28:
 	ctx.r3.u64 = r28.u64;
-	ctx.lr = 0x828E23E8;
-	__imp__sub_82221358(ctx, base); REX_R1_KEEP();
+	ctx.lr = 0x82954B30;
+	__imp__sub_821D5F70(ctx, base); REX_R1_KEEP();
 	ctx.r10.u64 = REX_LOAD_D_U32(r29.u32, 20);
-	ctx.r11.u64 = REX_LOAD_D_U32(r27.u32, 592);
-	ctx.r9.u64 = REX_LOAD_D_U32(r26.u32, 14804);
+	ctx.r11.u64 = REX_LOAD_D_U32(r27.u32, -9776);   // kIndex
+	ctx.r9.u64 = REX_LOAD_D_U32(r26.u32, -20060);   // kChunk
 	ctx.r10.u64 = REX_LOAD_D_U32(ctx.r10.u32, 8);
 	ctx.r10.u64 = ctx.r10.u64 - ctx.r11.u64;
 	cr6.compare<int32_t>(ctx.r10.s32, ctx.r9.s32, xer);
-	if (cr6.lt) goto loc_828E2408;
+	if (cr6.lt) goto loc_82954B50;
 	ctx.r10.u64 = ctx.r9.u64;
-loc_828E2408:
+loc_82954B50:
 	ctx.r9.u64 = ctx.r11.u64 + ctx.r10.u64;
-	REX_STORE_D_U32_C(r27.u32, 592, ctx.r9.u32);
+	REX_STORE_D_U32_C(r27.u32, -9776, ctx.r9.u32);  // kIndex
 	std::atomic_thread_fence(std::memory_order_acq_rel);
 	REX_STORE_D_U32_C(r28.u32, 0, r25.u32);
 	ctx.r9.u64 = REX_LOAD_D_U32(r29.u32, 20);
@@ -167,8 +181,8 @@ loc_828E2408:
 	// pass would only take the lock again. Give the core to whoever has work first (the lock is released above).
 	if (yield && ctx.r10.s32 <= 0 && ctx.r9.u32 != 0)
 		rex::thread::MaybeYield();
-	goto loc_828E2380;
-loc_828E242C:
+	goto loc_82954AC8;
+loc_82954B74:
 	r1l.s64 = r1l.s64 + 144; REX_R1_SYNC();
 	return;
 }
@@ -189,7 +203,6 @@ extern "C" void RexAppBeforeMultiWait(uint32_t count, uint32_t wait_type) {
   if (!base)
     return;
   PPCContext& ctx = *guest;
-  constexpr uint32_t kTaskCount = 0x82A939D0u, kChunk = 0x82A939D4u, kIndex = 0x83130250u, kLock = 0x8312F23Cu;
   if (count != REX_LOAD_D_U32(kTaskCount, 0))
     return;
   const uint32_t desc = REX_LOAD_D_U32(job, 20);
@@ -204,11 +217,11 @@ extern "C" void RexAppBeforeMultiWait(uint32_t count, uint32_t wait_type) {
 #endif
   uint64_t pairs = 0;
   for (;;) {
-    // sub_828E2350's claim, statement for statement: the lock, min(count - index, chunk) from the index, the index
+    // sub_82954A98's claim, statement for statement: the lock, min(count - index, chunk) from the index, the index
     // moved on, a full fence, the lock released.
     ctx.r3.u64 = kLock;
-    ctx.lr = 0x828E23E8;
-    __imp__sub_82221358(ctx, base);
+    ctx.lr = 0x82954B30;
+    __imp__sub_821D5F70(ctx, base);
     const uint32_t first = REX_LOAD_D_U32(kIndex, 0);
     int32_t n = int32_t(REX_LOAD_D_U32(REX_LOAD_D_U32(job, 20), 8) - first);
     const int32_t chunk = int32_t(REX_LOAD_D_U32(kChunk, 0));
@@ -227,8 +240,8 @@ extern "C" void RexAppBeforeMultiWait(uint32_t count, uint32_t wait_type) {
       ctx.r4.u64 = REX_LOAD_D_U32(entry, 0);
       ctx.r5.u64 = REX_LOAD_D_U32(entry, 8);
       ctx.r6.u64 = REX_LOAD_D_U32(entry, 16);
-      ctx.lr = 0x828E23D0;
-      __imp__sub_828E1F68(ctx, base);
+      ctx.lr = 0x82954B18;
+      __imp__sub_829546B0(ctx, base);
       ctx.r1 = saved.r1;  // as the task's loop, each call from the same frame
     }
     pairs += uint64_t(n);

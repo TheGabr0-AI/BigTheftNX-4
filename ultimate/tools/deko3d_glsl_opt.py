@@ -3580,7 +3580,7 @@ _TWIN = _twin_list()
 
 
 def pass_twinsel(text, name=None):
-    """N&B draws its sea (sub_82386BF8) once per predicated tile: the same tessellated draw twice in a row, each cut to
+    """N&B draws its sea (sub_82385498) once per predicated tile: the same tessellated draw twice in a row, each cut to
     its tile's rows, the pixel shader's constants differing in one register (c222: which tile's screen remap), so the
     vertex and tessellation work runs twice (banjo_renut_diag_tile_twins, 2026-11-23). render/draw.cpp
     (banjo_renut_tile_twin_merge) draws such a pair once over both tiles' rows; the listed pixel shaders

@@ -3,9 +3,9 @@
 //
 // Three of the game's functions run through the function table (draw-list commands and a callback, called by pointer),
 // so overriding their weak entries reaches every call without regenerating the code:
-//   sub_8218DF20  CLockRenderTargetDC::Execute (this+12: the colour target)
-//   sub_8218DED0  CDrawWaterSurfaceDC::Execute (this+8: the step's source)
-//   sub_821C9FD0  the scene's lighting callback that reads the globals sub_8231AD10 wrote, 0x82B560F0 the water surface
+//   sub_821BC810  CLockRenderTargetDC::Execute (this+12: the colour target)
+//   sub_821BC7C0  CDrawWaterSurfaceDC::Execute (this+8: the step's source)
+//   sub_82293878  the scene's lighting callback that reads the globals sub_8235E1D0 wrote, 0x82CA9C50 the water surface
 // The callback runs with the corrected global and the global is put back unless the main thread wrote it meanwhile.
 // Checks the instruction words first; another executable leaves it off (logged). t4_water_surface_fix, live.
 #include <atomic>
@@ -28,16 +28,16 @@ REXCVAR_DEFINE_BOOL(t4_water_surface_fix, false, "Theft4/Fixes",
 
 namespace {
 
-constexpr uint32_t kWaterGlobal = 0x82B560F0;
+constexpr uint32_t kWaterGlobal = 0x82CA9C50;
 
 struct Word {
   uint32_t address, value;
 };
 constexpr Word kExpected[] = {
-    {0x8218DF3C, 0x80AB000C},  // lwz r5,12(r11): the lock's colour target
-    {0x8218DED0, 0x80630008},  // lwz r3,8(r3): the water step's source
-    {0x821CA024, 0x83AB60F0},  // lwz r29,24816(r11): the callback reads 0x82B560F0
-    {0x8231ADA4, 0x916A60F0},  // stw r11,24816(r10): sub_8231AD10 writes it
+    {0x821BC82C, 0x80AB000C},  // lwz r5,12(r11): the lock's colour target
+    {0x821BC7C0, 0x80630008},  // lwz r3,8(r3): the water step's source
+    {0x822938CC, 0x83AB9C50},  // lwz r29,24816(r11): the callback reads 0x82CA9C50
+    {0x8235E264, 0x916A9C50},  // stw r11,24816(r10): sub_8235E1D0 writes it
 };
 
 uint8_t* Guest(uint32_t address) {
@@ -77,22 +77,22 @@ bool On() {
 
 }  // namespace
 
-REX_EXTERN(__imp__sub_8218DF20);
-REX_HOOK_RAW(sub_8218DF20) {
+REX_EXTERN(__imp__sub_821BC810);
+REX_HOOK_RAW(sub_821BC810) {
   if (On()) g_rule.OnLock(Load(ctx.r3.u32 + 12));
-  __imp__sub_8218DF20(ctx, base);
+  __imp__sub_821BC810(ctx, base);
 }
 
-REX_EXTERN(__imp__sub_8218DED0);
-REX_HOOK_RAW(sub_8218DED0) {
+REX_EXTERN(__imp__sub_821BC7C0);
+REX_HOOK_RAW(sub_821BC7C0) {
   if (On()) g_rule.OnWaterStep(Load(ctx.r3.u32 + 8));
-  __imp__sub_8218DED0(ctx, base);
+  __imp__sub_821BC7C0(ctx, base);
 }
 
-REX_EXTERN(__imp__sub_821C9FD0);
-REX_HOOK_RAW(sub_821C9FD0) {
+REX_EXTERN(__imp__sub_82293878);
+REX_HOOK_RAW(sub_82293878) {
   if (!On()) {
-    __imp__sub_821C9FD0(ctx, base);
+    __imp__sub_82293878(ctx, base);
     return;
   }
   const uint32_t global = Load(kWaterGlobal);
@@ -102,7 +102,7 @@ REX_HOOK_RAW(sub_821C9FD0) {
     ++g_fixed;
     Store(kWaterGlobal, want);
   }
-  __imp__sub_821C9FD0(ctx, base);
+  __imp__sub_82293878(ctx, base);
   // The main thread may have written the next frame's value meanwhile: put the old one back only over ours.
   if (want != global && Load(kWaterGlobal) == want) Store(kWaterGlobal, global);
   if (g_calls % 600 == 0)

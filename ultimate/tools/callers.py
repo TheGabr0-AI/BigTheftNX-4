@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pgr3-nx scratch: callers of generated functions, with names from out/rr6_pgr3_map.json and whether hooked.
 
-  python -I out/callers.py app/generated out/bound_hooks.txt 823CFCD0 823CFD80 ...
+  python -I out/callers.py app/generated out/bound_hooks.txt 8238DB40 8238DBF0 ...
 """
 import glob
 import json

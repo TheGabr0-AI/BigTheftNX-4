@@ -37,6 +37,7 @@
 #include "renut_engine/gpu/backend/queued.h"
 #include "renut_engine/gpu/backend/render_thread.h"
 #include "renut_engine/gpu/render/surfaces.h"
+#include "renut_engine/gpu/render/textures.h"  // port 618: NoteResolvedTextureVa
 #include "renut_engine/gpu/backend/video.h"
 #include "profiler/profiler.h"  // katamari-nx: the frame boundary at Present
 #include <atomic>
@@ -64,9 +65,9 @@ using namespace renut::gpu;
 namespace {
 
 constexpr u32 kE_OUTOFMEMORY = 0x8007000Eu;
-// D3DVIEWPORT9 {0, 0, 0xFFFF, 0xFFFF, 0.0, 1.0} in N&B's data (unk_82001744):
+// D3DVIEWPORT9 {0, 0, 0xFFFF, 0xFFFF, 0.0, 1.0} in N&B's data (unk_82001A5C):
 // the whole surface.
-constexpr u32 kFullViewport = 0x820FAEB4;  // katamari-nx: 0x82001744->0x820FAEB4
+constexpr u32 kFullViewport = 0x820FAEB4;  // katamari-nx: 0x82001A5C->0x820FAEB4
 // D3DRS_HIZWRITEENABLE's index in the render state table.
 constexpr u32 kRenderStateHiZWriteEnable = 97;
 
@@ -107,7 +108,10 @@ u32 VerticesScratch(u32 device) {
 
 bool Active() {
   auto &s = State();
-  return s.host_ready && !s.shutting_down.load(std::memory_order_acquire);
+  // pgr4-nx (2026-12-10, the game thread's host code): relaxed, was acquire (at every draw hook; an acquire load holds
+  // every later load back until it completes): the flag only decides whether the draw is queued, and nothing read after
+  // it depends on the store that set it.
+  return s.host_ready && !s.shutting_down.load(std::memory_order_relaxed);
 }
 
 void StoreU32(u32 va, u32 value) {
@@ -155,7 +159,7 @@ void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u3
 }
 
 // void D3DDevice_DrawIndexedVertices(D3DDevice*, D3DPRIMITIVETYPE, INT BaseVertexIndex,
-//                                    UINT StartIndex, UINT IndexCount) [0x8263F358]
+//                                    UINT StartIndex, UINT IndexCount) [0x82527F88]
 void D3DDevice_DrawIndexedVertices_hook(u32 device, u32 primitive, u32 base_vertex,
                                         u32 start_index, u32 index_count) {
   if (!Active())
@@ -173,7 +177,7 @@ void D3DDevice_DrawIndexedVertices_hook(u32 device, u32 primitive, u32 base_vert
 }
 
 // void D3DDevice_DrawIndexedTessellatedVertices(D3DDevice*, D3DTESSPRIMITIVETYPE,
-//     INT BaseVertexIndex, UINT StartIndex, UINT IndexCount) [0x821FF958]
+//     INT BaseVertexIndex, UINT StartIndex, UINT IndexCount) [0x822827F8]
 // Replaced like the other draws: the original's state flush binds the shader
 // from its microcode, and bugchecks (0xF5) on a tessellation shader without
 // the tessellation state the original SetVertexShader keeps. The draw is
@@ -196,7 +200,7 @@ void D3DDevice_DrawIndexedTessellatedVertices_hook(u32 device, u32 primitive, u3
 }
 
 // void D3DDevice_DrawVerticesUP(D3DDevice*, D3DPRIMITIVETYPE, UINT VertexCount,
-//                               const void *pVertexStreamZeroData, UINT Stride) [0x821FD698]
+//                               const void *pVertexStreamZeroData, UINT Stride) [0x82294488]
 void D3DDevice_DrawVerticesUP_hook(u32 device, u32 primitive, u32 vertex_count, u32 data,
                                    u32 stride) {
   if (!Active() || !data)
@@ -215,7 +219,7 @@ void D3DDevice_DrawVerticesUP_hook(u32 device, u32 primitive, u32 vertex_count, 
 
 // void D3DDevice_DrawIndexedVerticesUP(D3DDevice*, D3DPRIMITIVETYPE, UINT MinVertexIndex,
 //     UINT NumVertices, UINT IndexCount, const void *pIndexData, D3DFORMAT IndexDataFormat,
-//     const void *pVertexStreamZeroData, UINT VertexStreamZeroStride) [0x8263F2B8]
+//     const void *pVertexStreamZeroData, UINT VertexStreamZeroStride) [0x82527EE8]
 void D3DDevice_DrawIndexedVerticesUP_hook(u32 device, u32 primitive, u32 min_vertex,
                                           u32 num_vertices, u32 index_count, u32 index_data,
                                           u32 index_format, u32 vertex_data, u32 stride) {
@@ -299,6 +303,11 @@ void Resolve(u32 device, u32 flags, const ClearRect *rect, u32 dest_texture, i32
              u32 clear_stencil, u32 parameters) {
   float color[4] = {0, 0, 0, 0};
   const bool has_color = color_va && ReadVector4(color_va, color);
+  // Port 618 (f3-nx v1.0.1, f3_resolve_lock_readback): the destination noted here, on the game's thread, when the resolve
+  // is issued: the render thread's note comes after the work queued before it, so a lock right after the resolve found
+  // the texture not noted yet (three saves of four in F3NX's logs). Nothing while the key is off.
+  if (dest_texture && dest_level == 0 && dest_slice == 0)
+    NoteResolvedTextureVa(dest_texture);
   if (IsRecordingCommandBuffer(device)) {
     RecordResolve(device, flags, rect, dest_texture, dest_x, dest_y, dest_level, dest_slice,
                   has_color ? color : nullptr, clear_z, clear_stencil);
@@ -311,7 +320,7 @@ void Resolve(u32 device, u32 flags, const ClearRect *rect, u32 dest_texture, i32
 }
 
 // void D3DDevice_ClearF(D3DDevice*, DWORD Flags, const D3DRECT *pRect,
-//                       const D3DVECTOR4 *pColor, float Z, DWORD Stencil) [0x8224F110]
+//                       const D3DVECTOR4 *pColor, float Z, DWORD Stencil) [0x82252A10]
 // Z takes r7's slot, so Stencil arrives in r8.
 void D3DDevice_ClearF_hook(u32 device, u32 flags, u32 rect_va, u32 color_va, double z,
                            u32 /*z_slot*/, u32 stencil) {
@@ -324,7 +333,7 @@ void D3DDevice_ClearF_hook(u32 device, u32 flags, u32 rect_va, u32 color_va, dou
 }
 
 // void D3DDevice_Clear(D3DDevice*, DWORD Count, const D3DRECT *pRects, DWORD Flags,
-//     D3DCOLOR Color, float Z, DWORD Stencil) [0x8224F238]: ClearF with the
+//     D3DCOLOR Color, float Z, DWORD Stencil) [0x82252B78]: ClearF with the
 // color as a vector (XMLoadColor: each byte as 1 + b / 2^23, scaled by
 // 2^23 / 255 and offset), per rect. Z takes r8's slot.
 void D3DDevice_Clear_hook(u32 device, u32 count, u32 rects_va, u32 flags, u32 color_argb,
@@ -349,7 +358,7 @@ void D3DDevice_Clear_hook(u32 device, u32 count, u32 rects_va, u32 flags, u32 co
 // void D3DDevice_Resolve(D3DDevice*, DWORD Flags, const D3DRECT *pSourceRect,
 //     D3DBaseTexture *pDestTexture, const D3DPOINT *pDestPoint, UINT DestLevel,
 //     UINT DestSliceOrFace, const D3DVECTOR4 *pClearColor, float ClearZ,
-//     DWORD ClearStencil, const D3DRESOLVE_PARAMETERS *pParameters) [0x821FC7A0]
+//     DWORD ClearStencil, const D3DRESOLVE_PARAMETERS *pParameters) [0x8231A700]
 // ClearZ is in f1 and takes the first stack slot; ClearStencil and pParameters
 // are in the two after it.
 void D3DDevice_Resolve_hook(u32 device, u32 flags, u32 rect_va, u32 dest_texture, u32 point_va,
@@ -367,14 +376,14 @@ void D3DDevice_Resolve_hook(u32 device, u32 flags, u32 rect_va, u32 dest_texture
 }
 
 // void D3DDevice_BeginTiling(D3DDevice*, DWORD Count, const D3DRECT *pTileRects,
-//     const D3DVECTOR4 *pClearColor) [0x82215510]: TU3's build dropped the
+//     const D3DVECTOR4 *pClearColor) [0x822C0C28]: TU3's build dropped the
 // arguments BeginTiling never used (Flags, ClearZ, ClearStencil).
 // The surfaces bound from here to EndTiling are backed by targets covering
 // every tile (SetTilingExtentLocked). N&B's BeginTiling clears with Z 0.0 and
 // stencil 0, unless the device records a one-pass Z pass (Flags3 0x20); its
 // ring segment for the tiles is left out.
 // katamari-nx (2026-10-30): XDK 2.0.5632's BeginTiling keeps the full public form, BeginTiling(Flags, Count,
-// pTileRects, pClearColor, ClearZ, ClearStencil) (sub_824EFBC8: r4 Flags, r5 Count, r6 rects, r7 colour, f1 Z,
+// pTileRects, pClearColor, ClearZ, ClearStencil) (sub_8253AAB8: r4 Flags, r5 Count, r6 rects, r7 colour, f1 Z,
 // r9 stencil). It clears with ClearZ / ClearStencil and keeps them at +0x3390 / +0x3394 for EndTiling (stfs f31 /
 // stw r24 there), stores Flags at +0x337C, sets Flags3 0x20 (and 0x10 with Flags bit 2) when Flags has bit 1, and
 // skips its first clear when Flags has bit 0 or Flags3 has 0x20. KatamariBeginTiling passes those through; N&B's
@@ -482,7 +491,7 @@ static void BeginTilingImpl(u32 device, u32 count, u32 rects_va, u32 color_va, u
 }
 
 // HRESULT D3DDevice_EndTiling(D3DDevice*, D3DBaseTexture *pDestTexture,
-//     const D3DVECTOR4 *pClearColor) [0x821B17C0]: TU3's build dropped the
+//     const D3DVECTOR4 *pClearColor) [0x8226E3C0]: TU3's build dropped the
 // arguments EndTiling never used (ResolveFlags, pResolveRects, ClearZ,
 // ClearStencil, pParameters).
 // N&B's EndTiling resolves each tile's rect (flags 0x300: color and depth
@@ -496,7 +505,7 @@ static void BeginTilingImpl(u32 device, u32 count, u32 rects_va, u32 color_va, u
 // surface is (+0x30A0), BeginTiling's clear values (+0x3380 colour, +0x3390 Z, +0x3394 stencil) and no parameters;
 // the last with ResolveFlags, the caller's colour, Z, stencil and parameters. The dest point is each tile's origin
 // in both. (N&B's update dropped these arguments: always 0x300, then Z 1.0, stencil 0.) The game passes no
-// pResolveRects (all three calls at 0x8272F2E0..0x8272F384): a non-null one is logged and the tiles used.
+// pResolveRects (all three calls at 0x8279D760..0x8279D804): a non-null one is logged and the tiles used.
 static u32 EndTilingImpl(u32 device, bool katamari, u32 resolve_flags, u32 rects_va, u32 dest_texture, u32 color_va,
                          float clear_z, u32 clear_stencil, u32 params);
 u32 D3DDevice_EndTiling_hook(u32 device, u32 dest_texture, u32 color_va) {
@@ -590,7 +599,7 @@ static u32 EndTilingImpl(u32 device, bool katamari, u32 resolve_flags, u32 rects
 }
 
 // void D3DDevice_BeginExport(D3DDevice*, DWORD Index, D3DResource*, DWORD Flags)
-// [0x82237FE8]. The renderer finds a draw's memexport streams in its shaders.
+// [0x822F4158]. The renderer finds a draw's memexport streams in its shaders.
 void D3DDevice_BeginExport_hook(u32 device, u32 index, u32 resource, u32 flags) {
   native::BeginExport(native::DeviceAt(device), index, resource, flags);
 }
@@ -602,7 +611,7 @@ void D3DDevice_EndExport_hook(u32 device, u32 index, u32 resource, u32 flags) {
   native::EndExport(native::DeviceAt(device), index, resource, flags);
 }
 
-// void D3DDevice_Present(D3DDevice*) [0x826352B8]: the automatic back buffer
+// void D3DDevice_Present(D3DDevice*) [0x82692BD8]: the automatic back buffer
 // resolved into the automatic front buffer, then Swap. N&B creates its device
 // without an automatic front buffer, so its callers (XUI, the threaded movie
 // player) have nothing to resolve to.
@@ -618,7 +627,7 @@ void D3DDevice_Present_hook(u32 device) {
   for (u32 i = 0; i < 4; ++i)
     scissor[i] = i32(d.W(native::off::ScissorRect + i * 4));
   native::SetRenderTarget(d, 0, d.W(native::off::AutoBackBuffer));
-  // SynchronizeToPresentationInterval (0x82258778): its swap callback and wait
+  // SynchronizeToPresentationInterval (0x822A16F0): its swap callback and wait
   // go into the ring; the swap is pending.
   native::SetPredication(d, 0);
   d.SetB(native::off::Flags1, d.B(native::off::Flags1) | d3d::kSwapFlagPending);
@@ -641,7 +650,7 @@ void D3DDevice_SetVertexShader_hook(u32 device, u32 shader) {
   native::SetVertexShader(native::DeviceAt(device), shader);
 }
 
-// void D3DDevice_SetPixelShader(D3DDevice*, D3DPixelShader*) [0x821F58A8]
+// void D3DDevice_SetPixelShader(D3DDevice*, D3DPixelShader*) [0x82313760]
 void D3DDevice_SetPixelShader_hook(u32 device, u32 shader) {
   native::SetPixelShader(native::DeviceAt(device), shader);
 }
@@ -649,19 +658,19 @@ void D3DDevice_SetPixelShader_hook(u32 device, u32 shader) {
 } // namespace
 
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D9D08, D3DDevice_DrawVertices_hook);  // D3DDevice_DrawVertices  // katamari-nx: N&B sub_821FB880, signature 0.90 (next 0.77)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DA0F0, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices  // katamari-nx: N&B sub_8263F358, signature 0.87 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DA9C0, D3DDevice_DrawIndexedTessellatedVertices_hook);  // D3DDevice_DrawIndexedTessellatedVertices  // katamari-nx: N&B sub_821FF958, signature 0.86 (next 0.65)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D9758, D3DDevice_DrawVerticesUP_hook);  // D3DDevice_DrawVerticesUP  // katamari-nx: N&B sub_821FD698, D3DDevice_DrawVerticesUP: BeginVertices-style reserve, reads VerticesRingEnd +13428 (N&B +13444) and the flags +10940; sig 0.69/0.55  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263F2B8, D3DDevice_DrawIndexedVerticesUP_hook);  // D3DDevice_DrawIndexedVerticesUP  // katamari-nx: not hooked (D3DDevice_DrawIndexedVerticesUP: no counterpart found (sig 0.32))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D92B8, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices  // katamari-nx: N&B sub_821FBD30, signature 0.87 (next 0.70)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824F3248, D3DDevice_ClearF_hook);  // D3DDevice_ClearF  // katamari-nx: N&B sub_8224F110, D3DDevice_ClearF: sig 0.71/0.40; reads the targets +12432.. and tiling surfaces +12720.. as N&B +12448 / +12736  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824F3370, D3DDevice_Clear_hook);  // D3DDevice_Clear  // katamari-nx: N&B sub_8224F238, signature 0.84 (next 0.36)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824F12B8, D3DDevice_Resolve_hook);  // D3DDevice_Resolve  // katamari-nx: N&B sub_821FC7A0, signature 0.78 (next 0.33)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254D718, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices  // katamari-nx: N&B sub_82527F88, signature 0.87 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254DFE8, D3DDevice_DrawIndexedTessellatedVertices_hook);  // D3DDevice_DrawIndexedTessellatedVertices  // katamari-nx: N&B sub_822827F8, signature 0.86 (next 0.65)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D9758, D3DDevice_DrawVerticesUP_hook);  // D3DDevice_DrawVerticesUP  // katamari-nx: N&B sub_82294488, D3DDevice_DrawVerticesUP: BeginVertices-style reserve, reads VerticesRingEnd +13428 (N&B +13444) and the flags +10940; sig 0.69/0.55  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82527EE8, D3DDevice_DrawIndexedVerticesUP_hook);  // D3DDevice_DrawIndexedVerticesUP  // katamari-nx: not hooked (D3DDevice_DrawIndexedVerticesUP: no counterpart found (sig 0.32))
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254C900, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices  // katamari-nx: N&B sub_821FBD30, signature 0.87 (next 0.70)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824F3248, D3DDevice_ClearF_hook);  // D3DDevice_ClearF  // katamari-nx: N&B sub_82252A10, D3DDevice_ClearF: sig 0.71/0.40; reads the targets +12432.. and tiling surfaces +12720.. as N&B +12448 / +12736  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824F3370, D3DDevice_Clear_hook);  // D3DDevice_Clear  // katamari-nx: N&B sub_82252B78, signature 0.84 (next 0.36)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8253C2D0, D3DDevice_Resolve_hook);  // D3DDevice_Resolve  // katamari-nx: N&B sub_8231A700, signature 0.78 (next 0.33)  // theft4: not hooked on GTA IV (Katamari's address)
 // asura-nx: HRESULT D3DDevice_BeginIndexedVertices(D3DDevice*, D3DPRIMITIVETYPE, INT BaseVertexIndex, UINT NumVertices,
 //     UINT IndexCount, D3DFORMAT IndexDataFormat, UINT VertexStreamZeroStride, void **ppIndexData, void **ppVertexData):
 // r3-r10 and the ninth argument at sp+84. The vertices and the indices go to the device's scratch (indices after the
 // vertices, 16-byte aligned) and the draw is deferred like BeginVertices'; the inline end is EndIndexedVertices.
-// Katamari's XDK: not found here. A port binds it at its address with BANJO_RENUT_HOOK_RAW (asura-nx: sub_82999080).
+// Katamari's XDK: not found here. A port binds it at its address with BANJO_RENUT_HOOK_RAW (asura-nx: sub_82A09B70).
 // (Unlike BeginVertices, asura-nx's form does not record into a command buffer being recorded.)
 // deadpool-nx (8c90b5ca): its BeginIndexedVertices recorded a draw inside a command buffer being recorded, as
 // BeginVertices does here (RecordDeferredDraw, its indices copied at the device's next hooked call with its vertices).
@@ -731,22 +740,22 @@ BANJO_RENUT_UNHOOKED_HOOK_RAW(sub_BeginIndexedVertices) {
 }
 BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82246798, D3DDevice_BeginTiling_hook);  // D3DDevice_BeginTiling: N&B's update form, see below
 BANJO_RENUT_UNHOOKED_HOOK(sub_821E17C0, D3DDevice_EndTiling_hook);  // D3DDevice_EndTiling: N&B's update form, see below
-// katamari-nx (2026-10-30): XDK 2.0.5632's BeginTiling (sub_824EFBC8: it stores the count at TileCount +0x31C4 and
-// the targets at TilingSurfaces +0x31B0, where the zones put N&B's fields; the game calls it at 0x8271E62C) and
-// EndTiling (sub_824F0150: sig 0.66/0.36, resolves through Resolve sub_824F12B8; called at 0x8272F2E0..0x8272F384),
+// katamari-nx (2026-10-30): XDK 2.0.5632's BeginTiling (sub_8253AAB8: it stores the count at TileCount +0x31C4 and
+// the targets at TilingSurfaces +0x31B0, where the zones put N&B's fields; the game calls it at 0x8278A9C4) and
+// EndTiling (sub_824F0150: sig 0.66/0.36, resolves through Resolve sub_8253C2D0; called at 0x8279D760..0x8279D804),
 // with their full arguments read from the registers (the float argument takes r8's place: ClearStencil is r9).
-BANJO_RENUT_UNHOOKED_HOOK_RAW(sub_824EFBC8) {  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK_RAW(sub_8253AAB8) {  // theft4: not hooked on GTA IV (Katamari's address)
   BeginTilingImpl(ctx.r3.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, ctx.r4.u32, float(ctx.f1.f64), ctx.r9.u32);
 }
 BANJO_RENUT_UNHOOKED_HOOK_RAW(sub_824F0150) {  // theft4: not hooked on GTA IV (Katamari's address)
   ctx.r3.u64 = EndTilingImpl(ctx.r3.u32, true, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32, float(ctx.f1.f64),
                              ctx.r9.u32, ctx.r10.u32);
 }
-BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82237FE8, D3DDevice_BeginExport_hook);  // D3DDevice_BeginExport  // katamari-nx: not hooked (D3DDevice_BeginExport: XDK 2.0.5632 has no memexport functions (as feedingfrenzy2-nx found for 6534))
+BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_822F4158, D3DDevice_BeginExport_hook);  // D3DDevice_BeginExport  // katamari-nx: not hooked (D3DDevice_BeginExport: XDK 2.0.5632 has no memexport functions (as feedingfrenzy2-nx found for 6534))
 BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82237D80, D3DDevice_EndExport_hook);  // D3DDevice_EndExport  // katamari-nx: not hooked (D3DDevice_EndExport: as above)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E9428, D3DDevice_Present_hook);  // D3DDevice_Present  // katamari-nx: N&B sub_826352B8, D3DDevice_Present: SynchronizeToPresentationInterval sub_824E89E8, Resolve sub_824F12B8, KickOff sub_824E0298, then Swap sub_824E8E90; sig 0.43/0.26  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D4930, D3DDevice_SetVertexShader_hook);  // D3DDevice_SetVertexShader  // katamari-nx: N&B sub_821F90D8, signature 0.87 (next 0.75)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D4630, D3DDevice_SetPixelShader_hook);  // D3DDevice_SetPixelShader  // katamari-nx: N&B sub_821F58A8, signature 0.85 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82673B38, D3DDevice_Present_hook);  // D3DDevice_Present  // katamari-nx: N&B sub_82692BD8, D3DDevice_Present: SynchronizeToPresentationInterval sub_82519E38, Resolve sub_8253C2D0, KickOff sub_824E0298, then Swap sub_826735A0; sig 0.43/0.26  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82620670, D3DDevice_SetVertexShader_hook);  // D3DDevice_SetVertexShader  // katamari-nx: N&B sub_821F90D8, signature 0.87 (next 0.75)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82620370, D3DDevice_SetPixelShader_hook);  // D3DDevice_SetPixelShader  // katamari-nx: N&B sub_82313760, signature 0.85 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // theft4 (2026-11-12, docs/switch-port/20 U4b): GTA IV's draw-side bindings, from the renderer GTA IV ran on the
@@ -759,7 +768,7 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_824D4630, D3DDevice_SetPixelShader_hook);  // D3DD
 // Clear and Resolve: the host work is queued from the device as it is at the call (the same snapshot N&B's hooks
 // take), then SA2's own function does the device work N&B's hooks did natively (d3d_native.h is N&B's layout): its
 // packets go into the ring sink, its inline data into the scratch (device.cpp), its fences through the hooked
-// BlockOnFence and KickOff. SA2's Clear (sub_82563AB0) calls ClearF once per rect, and the game calls ClearF directly
+// BlockOnFence and KickOff. SA2's Clear (sub_8259EDD0) calls ClearF once per rect, and the game calls ClearF directly
 // too, so ClearF is the hook.
 
 namespace {
@@ -788,10 +797,10 @@ void QueueHostResolve(u32 device, u32 flags, const ClearRect *rect, u32 dest_tex
 
 // theft4 (2026-11-10): GTA IV's addresses (European base, Direct3D 2.0.6274; SA2's and N&B's in brackets). GTA IV has
 // no D3DDevice_DrawVerticesUP of its own: its inline draws are BeginVertices and the three-instruction EndVertices
-// (sub_829CCAB0, which restores m_pRing from kDeviceOffsetVerticesRingEnd).
-BANJO_RENUT_HOOK(sub_829CCAC0, D3DDevice_DrawVertices_hook);  // D3DDevice_DrawVertices [sub_82565C60; 0x8222C7A0]
-BANJO_RENUT_HOOK(sub_829CCEA8, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices [sub_82566078; 0x826567C8]
-BANJO_RENUT_HOOK(sub_829CC610, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices [sub_82565758; 0x8222CC50]
+// (sub_82A3DF50, which restores m_pRing from kDeviceOffsetVerticesRingEnd).
+BANJO_RENUT_HOOK(sub_82A3DF60, D3DDevice_DrawVertices_hook);  // D3DDevice_DrawVertices [sub_825A1108; 0x8222D908]
+BANJO_RENUT_HOOK(sub_82A3E348, D3DDevice_DrawIndexedVertices_hook);  // D3DDevice_DrawIndexedVertices [sub_825A1520; 0x82689B20]
+BANJO_RENUT_HOOK(sub_82A3DAB0, D3DDevice_BeginVertices_hook);  // D3DDevice_BeginVertices [sub_825A0C00; 0x8222DDB8]
 
 namespace {
 // Set while GTA IV's BeginTiling runs: its ClearF is of one tile's worth of EDRAM, which on the host is the whole
@@ -800,9 +809,9 @@ thread_local bool t_begin_tiling_clear = false;
 }  // namespace
 
 // void D3DDevice_ClearF(D3DDevice*, DWORD Flags, const D3DRECT *pRect, const D3DVECTOR4 *pColor, float Z,
-//     DWORD Stencil) [sub_829D49A0; SA2 sub_82563978; N&B 0x822811A0]: Z in f1 (r7's slot), Stencil in r8. BeginTiling
-// (sub_829CD470) calls it with flags 0x3F.
-BANJO_RENUT_HOOK_RAW(sub_829D49A0) {
+//     DWORD Stencil) [sub_82A45E40; SA2 sub_8259EC98; N&B 0x8225EB28]: Z in f1 (r7's slot), Stencil in r8. BeginTiling
+// (sub_82A3E910) calls it with flags 0x3F.
+BANJO_RENUT_HOOK_RAW(sub_82A45E40) {
   const u32 device = ctx.r3.u32, flags = ctx.r4.u32, rect_va = ctx.r5.u32, color_va = ctx.r6.u32;
   ClearRect rect;
   const bool has_rect = !t_begin_tiling_clear && rect_va && ReadRect(rect_va, rect);
@@ -810,15 +819,15 @@ BANJO_RENUT_HOOK_RAW(sub_829D49A0) {
   if (color_va)
     ReadVector4(color_va, color);
   QueueHostClear(device, flags, has_rect ? &rect : nullptr, color, float(ctx.f1.f64), ctx.r8.u32);
-  __imp__sub_829D49A0(ctx, base);
+  __imp__sub_82A45E40(ctx, base);
 }
 
 // void D3DDevice_Resolve(D3DDevice*, DWORD Flags, const D3DRECT *pSourceRect, D3DBaseTexture *pDestTexture,
 //     const D3DPOINT *pDestPoint, UINT DestLevel, UINT DestSliceOrFace, const D3DVECTOR4 *pClearColor, float ClearZ,
-//     DWORD ClearStencil, const D3DRESOLVE_PARAMETERS *pParameters) [sub_829CB7C8; SA2 sub_825656F8; N&B 0x8222D6C8]:
+//     DWORD ClearStencil, const D3DRESOLVE_PARAMETERS *pParameters) [sub_82A3CC68; SA2 sub_825A0BA0; N&B 0x82236728]:
 // ClearZ in f1, ClearStencil and pParameters in the caller's argument words at +92 and +100 (EndTiling stores them
 // there before its calls). The game's eight callers and EndTiling's per-tile resolves come here.
-BANJO_RENUT_HOOK_RAW(sub_829CB7C8) {
+BANJO_RENUT_HOOK_RAW(sub_82A3CC68) {
   const u32 device = ctx.r3.u32, flags = ctx.r4.u32, rect_va = ctx.r5.u32, dest_texture = ctx.r6.u32;
   const u32 point_va = ctx.r7.u32, dest_level = ctx.r8.u32, dest_slice = ctx.r9.u32, color_va = ctx.r10.u32;
   const u32 clear_stencil = LoadU32(ctx.r1.u32 + 92);
@@ -847,15 +856,15 @@ BANJO_RENUT_HOOK_RAW(sub_829CB7C8) {
   }
   QueueHostResolve(device, flags, has_rect ? &rect : nullptr, dest_texture, dest_x, dest_y, dest_level, dest_slice,
                    color_va, float(ctx.f1.f64), clear_stencil);
-  __imp__sub_829CB7C8(ctx, base);
+  __imp__sub_82A3CC68(ctx, base);
 }
 
 // void D3DDevice_BeginTiling(D3DDevice*, DWORD Flags, DWORD Count, const D3DRECT *pTileRects,
-//     const D3DVECTOR4 *pClearColor, float ClearZ, DWORD ClearStencil) [sub_829CD470; N&B 0x822788A0]. GTA IV draws its
+//     const D3DVECTOR4 *pClearColor, float ClearZ, DWORD ClearStencil) [sub_82A3E910; N&B 0x822788A0]. GTA IV draws its
 // 3D scene between BeginTiling and EndTiling (docs/switch-port/18, section 6). The surfaces bound from here to
 // EndTiling are backed by targets covering every tile, and the tiles' draws are drawn once, as Renut does for N&B; the
 // device work (the tile words, the predication, the clear's packets) stays GTA IV's own function.
-BANJO_RENUT_HOOK_RAW(sub_829CD470) {
+BANJO_RENUT_HOOK_RAW(sub_82A3E910) {
   const u32 device = ctx.r3.u32, count = ctx.r5.u32, rects_va = ctx.r6.u32;
   if (!IsRecordingCommandBuffer(device)) {
     std::vector<ClearRect> tiles;
@@ -875,18 +884,18 @@ BANJO_RENUT_HOOK_RAW(sub_829CD470) {
     });
   }
   t_begin_tiling_clear = true;
-  __imp__sub_829CD470(ctx, base);
+  __imp__sub_82A3E910(ctx, base);
   t_begin_tiling_clear = false;
 }
 
 // HRESULT D3DDevice_EndTiling(D3DDevice*, DWORD ResolveFlags, const D3DRECT *pResolveRects,
 //     D3DBaseTexture *pDestTexture, const D3DVECTOR4 *pClearColor, float ClearZ, DWORD ClearStencil,
-//     const D3DRESOLVE_PARAMETERS *pParameters) [sub_829CD908; N&B 0x82212328]. GTA IV's own function resolves each
+//     const D3DRESOLVE_PARAMETERS *pParameters) [sub_82A3EDA8; N&B 0x821D0FF0]. GTA IV's own function resolves each
 // tile's rect through the hooked Resolve (the host reads each rect from the full-size target) and ends in the hooked
-// tail (hooks/device.cpp, sub_829DDF28). After it the tiling extent is off.
-BANJO_RENUT_HOOK_RAW(sub_829CD908) {
+// tail (hooks/device.cpp, sub_82A4F3C8). After it the tiling extent is off.
+BANJO_RENUT_HOOK_RAW(sub_82A3EDA8) {
   const u32 device = ctx.r3.u32;
-  __imp__sub_829CD908(ctx, base);
+  __imp__sub_82A3EDA8(ctx, base);
   if (!IsRecordingCommandBuffer(device)) {
     render_thread::Queue([] {
       SetTilingExtentLocked(0, 0);

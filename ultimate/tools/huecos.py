@@ -27,7 +27,7 @@ Gaps that contain real code are the candidates for breaking startup.
 Usage:
     python tools\\huecos.py
     python tools\\huecos.py --min 8
-    python tools\\huecos.py --comprobar 0x8215FEA8 0x826BE258
+    python tools\\huecos.py --comprobar 0x82183860 0x827078C0
 """
 
 
@@ -106,7 +106,7 @@ def main():
     p.add_argument("--min", type=int, default=4,
                    help="tamano minimo de hueco a listar (por defecto 4)")
     p.add_argument("--comprobar", nargs="*", default=[],
-                   help="direcciones concretas a localizar, p.ej. 0x8215FEA8")
+                   help="direcciones concretas a localizar, p.ej. 0x82183860")
     p.add_argument("--salida", default="docs/huecos.txt")
     p.add_argument("--toml", default="tools/huecos_functions.toml")
     args = p.parse_args()

@@ -116,6 +116,16 @@ REXCVAR_DEFINE_STRING(renut_post_process_precision, "High", "Nuts&Bolts/Graphics
                       "uses 16 bits.")
     .allowed({"Game", "High"});
 
+// Port 598 (BigTheftNX-4 beta 2, its LU1, U51; console-proven there: the measured luminance 1.0-7.0 at 540/648 lines
+// where it was 0): see SurfaceRenderScale.
+REXCVAR_DEFINE_BOOL(renut_msaa_view_grid_scale, true, "Renut",
+                    "A 4x (2x) colour surface whose sample grid (2x2 / 1x2 pixels a pixel: port 76's sample-grid alias) "
+                    "is a post-processing buffer takes that buffer's scale (1x) instead of the scene's, so the alias is "
+                    "found at any render scale: below 720 lines (dynamic resolution) or at a docked internal height GTA "
+                    "IV's luminance views were resolved from images nothing draws, its measured luminance read 0 and the "
+                    "picture washed out white. false: the scene's scale, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 namespace renut::gpu {
 
 namespace {
@@ -123,7 +133,7 @@ namespace {
 // D3DFORMAT low bits of D3DFMT_D24S8 (the shadow maps; the scene's depth is
 // D24FS8).
 constexpr u32 kFormatD24S8 = 22;
-// The SSAO targets' EDRAM base (sub_8232E488).
+// The SSAO targets' EDRAM base (sub_823A9520).
 constexpr u32 kAmbientOcclusionEdramBase = 1864;
 // The game's screen height (widescreen.h).
 constexpr u32 kGuestScreenHeight = 720;

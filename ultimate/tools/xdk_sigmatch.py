@@ -16,8 +16,8 @@ instruction counts and signatures are equal. Function boundaries and sizes come 
   python tools/xdk_sigmatch.py hooks GEN IMAGE HOOKDIR --xdk 2.0.NNNN --out TABLE.json [--names-from HOOKDIR]
          [--name ADDR=NAME ...] [--game LABEL]
   python tools/xdk_sigmatch.py find GEN IMAGE TABLE.json [--xdk 2.0.NNNN] [--summary]
-e.g. python tools/xdk_sigmatch.py make app/generated out/renut_image.bin memset=82953880 memcpy=82954218 ^
-       memcpy_large=82953D90 --out tools/xdk_2.0.11164_sigs.json
+e.g. python tools/xdk_sigmatch.py make app/generated out/renut_image.bin memset=829C31A0 memcpy=829C3B38 ^
+       memcpy_large=829C36B0 --out tools/xdk_2.0.11164_sigs.json
 
 renut-ultimate (2026-11-27, port 371): the `struct` mask and the `hooks` table of a port's Renut hooks.
 - The `address` mask above (every table without a "mask" field, Blur's among them: unchanged) also masks a device's

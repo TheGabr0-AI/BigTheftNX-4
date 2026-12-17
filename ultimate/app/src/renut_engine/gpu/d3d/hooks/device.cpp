@@ -18,6 +18,7 @@
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch; port 177)
 #include "renut_engine/display_sync.h"
 #include "renut_engine/gpu/render/pipeline.h"  // banjo-nx (2026-10-20): SyncPipelineListLocked
+#include "renut_engine/gpu/render/draw.h"  // port 601: kDeviceOwnDeclarationBegin
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -92,11 +93,11 @@ REXCVAR_DEFINE_BOOL(banjo_renut_core_layout, false, "Banjo/Enhancements",
 using namespace renut::gpu;
 
 // Kernel exports the device code uses.
-// katamari-nx: Beautiful Katamari's GetCurrentThreadId is sub_824C1C10 (`lwz r11,256(r13); lwz r3,332(r11); blr`,
+// katamari-nx: Beautiful Katamari's GetCurrentThreadId is sub_825497B8 (`lwz r11,256(r13); lwz r3,332(r11); blr`,
 // N&B's rex_GetCurrentThreadId 0x8220F1E0 byte for byte).
-// theft4 (2026-11-12): GTA IV's is sub_829A27C0, the one function of its image with the same three instructions
+// theft4 (2026-11-12): GTA IV's is sub_82A13430, the one function of its image with the same three instructions
 // (`lwz r11,256(r13); lwz r3,332(r11); blr`, found in the 0.10 listing).
-REX_IMPORT(__imp__sub_829A27C0, GuestGetCurrentThreadId, u32());
+REX_IMPORT(__imp__sub_82A13430, GuestGetCurrentThreadId, u32());
 REX_IMPORT(__imp__RtlInitializeCriticalSection, RtlInitializeCriticalSection, void(u32));
 REX_IMPORT(__imp__KeQueryPerformanceFrequency, KeQueryPerformanceFrequency, u32());
 REX_IMPORT(__imp__KeGetCurrentProcessType, KeGetCurrentProcessType, u32());
@@ -135,13 +136,13 @@ static_assert(kRingSinkGuaranteeMargin < (1u << 20), "port 441: the margin fits 
 // circle: nothing reads it either.
 constexpr u32 kRingDataSize = 1u << 20;
 
-// CDevice-private state Direct3D_CreateDevice (0x82634990) sets up, as byte
+// CDevice-private state Direct3D_CreateDevice (0x826922B0) sets up, as byte
 // offsets into the device allocation.
 // Byte whose 0x80 bit marks a device without GPU hardware (its device-type-2
 // path sets it); D3D's code skips hardware work for it.
 constexpr u32 kDeviceOffsetFlags = 10940;
 constexpr u8 kDeviceFlagNoHardware = 0x80;
-// Byte whose 0x2 bit makes CDevice::SetFence (0x82246420) write each fence's
+// Byte whose 0x2 bit makes CDevice::SetFence (0x82220C30) write each fence's
 // completion value itself instead of waiting for the GPU to. The title device
 // runs without it once created: its fences complete on the render thread.
 constexpr u32 kDeviceOffsetFlags2 = 10941;
@@ -151,26 +152,26 @@ constexpr u32 kDeviceOffsetFenceCompletion = 10896;
 // Nonzero while a KickOff is in progress (BlockOnFence does not kick then).
 constexpr u32 kDeviceOffsetInKickOff = 13216;  // katamari-nx: 13232->13216
 // Side buffer (0x12C0 bytes) every device gets.
-constexpr u32 kDeviceOffsetSideBuffer = 16712;  // theft4: GTA IV, sub_829DF380 `stw r3,16712(r31)` (katamari-nx: 16728->16704)
+constexpr u32 kDeviceOffsetSideBuffer = 16712;  // theft4: GTA IV, sub_82A50820 `stw r3,16712(r31)` (katamari-nx: 16728->16704)
 constexpr u32 kSideBufferSize = 0x12C0;
 // Set to -1 by the device-type-2 path.
-constexpr u32 kDeviceOffsetsMinusOne[] = {21540, 21544, 14920};  // theft4: GTA IV, sub_829DF600 (katamari-nx: 21560->21532, 21564->21536, 14936->14912)
+constexpr u32 kDeviceOffsetsMinusOne[] = {21540, 21544, 14920};  // theft4: GTA IV, sub_82A50AA0 (katamari-nx: 21560->21532, 21564->21536, 14936->14912)
 constexpr u32 kDeviceTypeNoHardware = 2;
 // Copied from the global qword at 0x82DA3478 into every device.
 constexpr u32 kDeviceOffsetGlobalQword = 10880;
-constexpr u32 kGlobalQwordVa = 0x82A9E568;  // theft4: GTA IV, sub_829DF380 (katamari-nx: 0x82DA3478->0x82AD93F8)
+constexpr u32 kGlobalQwordVa = 0x82B26138;  // theft4: GTA IV, sub_82A50820 (katamari-nx: 0x82DA3478->0x82AD93F8)
 // Hardware-path fields: two critical sections, QueryPerformanceFrequency and
 // its reciprocal as floats, and 41 words set to -1.
-constexpr u32 kDeviceOffsetCriticalSection0 = 14928;  // theft4: GTA IV, sub_829DF3F0 `addi r3,r31,14928` (katamari-nx: 14944->14920)
-constexpr u32 kDeviceOffsetCriticalSection1 = 14956;  // theft4: GTA IV, sub_829DF3F0 `addi r3,r31,14956` (katamari-nx: 14972->14948)
-constexpr u32 kDeviceOffsetPerfFrequency = 21568;  // theft4: GTA IV, sub_829DF3F0 `stfs f0,21568(r31)` (katamari-nx: 21588->21560)
-constexpr u32 kDeviceOffsetTitleMinusOne = 21680;  // theft4: GTA IV, 41 words, sub_829E1BB8 `addi r11,r3,21680` (katamari-nx: 23380->21672)
+constexpr u32 kDeviceOffsetCriticalSection0 = 14928;  // theft4: GTA IV, sub_82A50890 `addi r3,r31,14928` (katamari-nx: 14944->14920)
+constexpr u32 kDeviceOffsetCriticalSection1 = 14956;  // theft4: GTA IV, sub_82A50890 `addi r3,r31,14956` (katamari-nx: 14972->14948)
+constexpr u32 kDeviceOffsetPerfFrequency = 21568;  // theft4: GTA IV, sub_82A50890 `stfs f0,21568(r31)` (katamari-nx: 21588->21560)
+constexpr u32 kDeviceOffsetTitleMinusOne = 21680;  // theft4: GTA IV, 41 words, sub_82A53058 `addi r11,r3,21680` (katamari-nx: 23380->21672)
 // Import slot holding the address of the kernel's VdGlobalDevice variable.
-constexpr u32 kVdGlobalDeviceImportSlot = 0x82000768;  // theft4: GTA IV, sub_829DF3F0 `lwz r11,1896(r11)` (katamari-nx: 0x820007F8->0x82000750)
+constexpr u32 kVdGlobalDeviceImportSlot = 0x8200078C;  // theft4: GTA IV, sub_82A50890 `lwz r11,1896(r11)` (katamari-nx: 0x820007F8->0x82000774)
 // The device's gamma (+0x3A84 here: red, green, blue, 256 words each) for the display to pick up (StoreGamma; the
 // Swap hook hands it to Video::NoteGameGamma). dmc_devil-nx (527367bb): named once for both (its remap changed the
 // two by hand; this was defined after the Swap hook, which used the literal).
-constexpr u32 kDeviceOffsetGammaRamp = 14988;  // theft4: GTA IV, Swap sub_829D5338 `addi r27,r31,14988` (katamari-nx: 0x3A9C->0x3A84)
+constexpr u32 kDeviceOffsetGammaRamp = 14988;  // theft4: GTA IV, Swap sub_82A467D8 `addi r27,r31,14988` (katamari-nx: 0x3A9C->0x3A84)
 // SetScalerParameters' copy of the scaler parameters (14 words; the Swap's crop reads its source rect from it when
 // the game passes none), and the word StoreGamma ORs 2 into when the ramp changes (InitializePresentationParameters
 // sets it to ~0). dmc_devil-nx (527367bb): each named once (its remap changed the Swap's and StoreGamma's by hand).
@@ -206,7 +207,7 @@ u32 LoadGuestU32(u32 va) {
 // The newest fence queued for completion (the title device's).
 std::atomic<u32> g_queued_fence{0};
 
-// What CDevice::SetFence (0x82246420) does at a KickOff: the current fence
+// What CDevice::SetFence (0x82220C30) does at a KickOff: the current fence
 // covers the work issued so far, and the device moves on to the next. The
 // fence completes when the render thread has read that work's data (and
 // written its memexport results): until then the game must not reuse it.
@@ -266,8 +267,10 @@ void InitializeApiState(native::Device d) {
   const u32 present_interval = d.W(0x3504);  // katamari-nx: 0x351C->0x3504
   const u32 behavior_flags2 = d.W(0x56F8);  // katamari-nx: 0x5DAC->0x56F8
   native::InitializeStateTables(d);
-  d.SetW(0x2F98, 5);  // katamari-nx: 0x2FA8->0x2F98
-  d.SetW(0x2F9C, 1);  // katamari-nx: 0x2FAC->0x2F9C
+  // Port 601 (kanelynch-nx's handoff): the device's own declaration at render/draw.h's kDeviceOwnDeclarationBegin, one
+  // constant for the field map, the declaration records and this (a port that moves the layout moves all three).
+  d.SetW(kDeviceOwnDeclarationBegin, 5);  // katamari-nx: 0x2FA8->0x2F98
+  d.SetW(kDeviceOwnDeclarationBegin + 4, 1);  // katamari-nx: 0x2FAC->0x2F9C (port 601: the declaration's second word)
   native::SetScreenExtentQueryMode(d, 2);  // D3DSEQM_PRECLIP
   d.SetW(0x3088, 2);  // katamari-nx: 0x3098->0x3088
   d.SetW(0x2FD0, 0x2A23B9);  // katamari-nx: 0x2FE0->0x2FD0
@@ -284,7 +287,7 @@ void InitializeApiState(native::Device d) {
   d.SetW(0x2FB4, 0);  // katamari-nx: 0x2FC4->0x2FB4
   d.SetW(0x2FC8, 0);  // katamari-nx: 0x2FD8->0x2FC8
   // The default vertex declaration is the device's own, at +0x2FA8.
-  d.SetW(d3d::kDeviceOffsetVertexDeclaration, d.va + 0x2F98);  // katamari-nx: 0x2FA8->0x2F98
+  d.SetW(d3d::kDeviceOffsetVertexDeclaration, d.va + kDeviceOwnDeclarationBegin);  // katamari-nx: 0x2FA8->0x2F98
   d.Dirty(2, 0x80000);
   d.SetW(0x3504, present_interval);  // katamari-nx: 0x351C->0x3504
   const u32 flags2 = d.W(0x56F8);  // katamari-nx: 0x5DAC->0x56F8
@@ -317,7 +320,7 @@ void SetPWLGamma(native::Device d, const u16 *pwl);
 
 // BOOL D3D::InitializePresentationParameters(CDevice*, D3DPRESENT_PARAMETERS*)
 // [0x82641EA8]: the video mode, the automatic back/depth buffers and the
-// presentation state. N&B's parameters (sub_823BB980) disable the automatic
+// presentation state. N&B's parameters (sub_823C82C0) disable the automatic
 // front buffer and depth buffer and ask for the back buffer.
 bool InitializePresentationParameters(native::Device d, u32 parameters_va) {
   const auto *p = GuestPtr<const be_u32>(parameters_va);
@@ -396,7 +399,7 @@ bool InitializePresentationParameters(native::Device d, u32 parameters_va) {
   return true;
 }
 
-// The hardware path (D3D__InitializeHardwareDevice 0x82642300) minus the GPU:
+// The hardware path (D3D__InitializeHardwareDevice 0x82678D20) minus the GPU:
 // the device becomes the one D3D internals find through VdGlobalDevice, and
 // gets the presentation state and per-device fields they read.
 bool InitializeTitleDevice(native::Device d, u32 present_parameters) {
@@ -416,14 +419,14 @@ bool InitializeTitleDevice(native::Device d, u32 present_parameters) {
   for (u32 i = 0; i < 41; ++i)
     d.SetW(kDeviceOffsetTitleMinusOne + i * 4, 0xFFFFFFFFu);
 
-  // pgr3-nx (2026-12-01): the game's PresentationInterval (D3DPRESENT_PARAMETERS +52; PGR3 sub_821B53A8 stores 2 there)
+  // pgr3-nx (2026-12-01): the game's PresentationInterval (D3DPRESENT_PARAMETERS +52; PGR3 sub_82264970 stores 2 there)
   // for frame_cap "Game" (katamari_keys.cpp): Renut presents at the display's pace whatever the game asks.
   if (present_parameters)
     renutSetPresentationInterval(LoadGuestU32(present_parameters + 52));
   return !present_parameters || InitializePresentationParameters(d, present_parameters);
 }
 
-// D3D's CDevice teardown (0x82642568) for our devices: they carry the
+// D3D's CDevice teardown (0x82678F88) for our devices: they carry the
 // no-hardware flag, which skips everything but unbinding. The side buffer is
 // part of our device block, and N&B never gives a device a query block.
 void UninitializeDevice(native::Device d) {
@@ -433,7 +436,7 @@ void UninitializeDevice(native::Device d) {
 
 // HRESULT Direct3D_CreateDevice(UINT Adapter, D3DDEVTYPE DeviceType, void *pUnused,
 //     DWORD BehaviorFlags, D3DPRESENT_PARAMETERS *pPresentParameters,
-//     IDirect3DDevice9 **ppReturnedDeviceInterface)   [0x82634990]
+//     IDirect3DDevice9 **ppReturnedDeviceInterface)   [0x826922B0]
 // N&B creates two: type 1 (the title's rendering device) and type 2 (D3D's
 // own no-hardware device, which N&B keeps alongside).
 u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 device_type, u32 /*unused*/,
@@ -534,7 +537,7 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 device_type, u32 /*unused*/,
   return 0;  // S_OK
 }
 
-// ULONG D3DDevice_Release(D3DDevice*) [0x82634AE8]
+// ULONG D3DDevice_Release(D3DDevice*) [0x82692408]
 // As the original, but on the last release the device block goes back to our
 // free list instead of N&B's heap (the original frees the side buffer and the
 // raw allocation Direct3D_CreateDevice kept at device - 4).
@@ -590,7 +593,7 @@ u32 KickOff_hook(u32 device_va) {
   return device->m_pRing;
 }
 
-// void CDevice::KickOffSegment() [0x821DFC08]
+// void CDevice::KickOffSegment() [0x821F7218]
 void KickOffSegment_hook(u32 device_va) {
   auto *device = GuestPtr<d3d::Device>(device_va);
   if (!device)
@@ -600,7 +603,7 @@ void KickOffSegment_hook(u32 device_va) {
   native::RewindRing(native::DeviceAt(device_va));
 }
 
-// PRING CDevice::BeginRingBig(DWORD Count) [0x821C7360]: room for Count
+// PRING CDevice::BeginRingBig(DWORD Count) [0x82290C08]: room for Count
 // dwords, kicking when the segment is full.
 u32 BeginRingBig_hook(u32 device_va, u32 count) {
   const native::Device d = native::DeviceAt(device_va);
@@ -643,7 +646,7 @@ u32 AllocateInlineData_hook(u32 /*device*/, u32 dwords, u32 alignment) {
 }
 
 // HRESULT D3DDevice_SetRingBufferParameters(D3DDevice*,
-//     const D3DRING_BUFFER_PARAMETERS*) [0x82640090]: would replace the ring
+//     const D3DRING_BUFFER_PARAMETERS*) [0x82528CC0]: would replace the ring
 // (and our sink) with a freshly allocated one.
 u32 D3DDevice_SetRingBufferParameters_hook(u32 /*device*/, u32 /*parameters*/) {
   return 0;  // S_OK
@@ -652,6 +655,11 @@ u32 D3DDevice_SetRingBufferParameters_hook(u32 /*device*/, u32 /*parameters*/) {
 // sasrt-nx (2026-12-03, Carrier Zone: the game thread waited on fences 160-800 ms a second, ~1 a frame; Ocean View and
 // Snaking Skies ~7 a second): sasrt_diag_fence_callers groups the waits that waited by the blocker type and the guest's
 // return address with the two callers above it (the stack's back chain), and every 10 s logs the costliest.
+// Port 563 (fnv-nx, CypherNoodle/FNV-NX at e9e53ce): BlockOnFence_hook's wait counts progress from before its check.
+REXCVAR_DEFINE_BOOL(renut_fence_wait_snapshot, true, "Renut",
+                    "Port 563 (fnv-nx): a fence wait (BlockOnFence) counts the render thread's progress from before it "
+                    "checks the fence, so a fence completed between the check and the wait ends the wait at once "
+                    "instead of after its 2 ms. false: counted as the wait starts (as before)");
 REXCVAR_DEFINE_BOOL(sasrt_diag_fence_callers, false, "SASRT/Diagnostics",
                     "Every 10 s: the fence waits (CDevice::BlockOnFence) that waited, by blocker type and guest caller "
                     "(return address and two callers above), with their count, time and how many fences were queued "
@@ -744,11 +752,16 @@ u32 BlockOnFence_hook(u32 device_va, u32 fence, u32 type, u32 /*no_kick*/) {
   const auto waiting = std::chrono::steady_clock::now();
   const bool hb_census = ::renut::gpu::host_batch::CensusOn();  // blur-nx (2026-11-18, the census's #8; port 177)
   const uint64_t hb_t0 = hb_census ? ::renut::gpu::host_batch::Ticks() : 0;
+  static const bool snapshot = REXCVAR_GET(renut_fence_wait_snapshot);  // port 563 (fnv-nx)
   for (;;) {
+    // Port 563: the count before the check, so a completion between the check and the wait is seen.
+    const uint64_t progress = snapshot ? render_thread::FenceProgress() : 0;
     RunReadyCallbacks();
     if (!FencePending(bytes, fence))
       break;
-    if (!render_thread::WaitForFenceProgress(std::chrono::milliseconds(2)))
+    const bool running = snapshot ? render_thread::WaitForFenceProgress(progress, std::chrono::milliseconds(2))
+                                  : render_thread::WaitForFenceProgress(std::chrono::milliseconds(2));
+    if (!running)
       break;  // no render thread: nothing would complete it
   }
   if (hb_census) {
@@ -781,7 +794,7 @@ u32 IsFencePending_hook(u32 fence) {
   return FencePending(bytes, fence) ? 1 : 0;
 }
 
-// BOOL CBlocker::Check() [0x82634740]: one poll of a D3D wait for the GPU
+// BOOL CBlocker::Check() [0x82692060]: one poll of a D3D wait for the GPU
 // (ring space, fence markers, streaming). Fence waits no longer come here
 // (BlockOnFence_hook); nothing on the host advances the others.
 u32 CBlocker_Check_hook(u32 /*blocker*/) {
@@ -801,7 +814,7 @@ constexpr u32 kBufferFixedMemory = 0x98;  // memory the caller gave it, or 0 for
 constexpr u32 kBufferAllocatorSize = 0xA8;
 
 // D3D::ConfigureForOnePassZPass(CDevice*, BOOL, DWORD TileCount, DWORD Width)
-// [0x82641360]: the EDRAM layout of a buffer recorded for a one-pass Z pass.
+// [0x8267ED50]: the EDRAM layout of a buffer recorded for a one-pass Z pass.
 void ConfigureForOnePassZPass(native::Device d, bool flag, u32 tile_count, u32 width) {
   u8 flags3 = d.B(native::off::Flags3) | 0x20;
   if (flag)
@@ -836,7 +849,7 @@ void ConfigureForOnePassZPass(native::Device d, bool flag, u32 tile_count, u32 w
 
 // HRESULT D3DDevice_BeginCommandBuffer(D3DDevice*, D3DCommandBuffer*, DWORD Flags,
 //     const D3DTAGCOLLECTION *pInheritTags, const D3DRECT *pTilingRects,
-//     DWORD TileCount) [0x826291F0] (TU3's build dropped the unused
+//     DWORD TileCount) [0x8264ED10] (TU3's build dropped the unused
 // pPersistTags before pTilingRects)
 // The device records into the buffer: the draws on the host (command_buffers.h),
 // so the buffer's segments and the reset of their allocator are left out.
@@ -963,7 +976,7 @@ u32 D3DDevice_BeginCommandBuffer_hook(u32 device_va, u32 command_buffer, u32 fla
   return 0;
 }
 
-// HRESULT D3DDevice_EndCommandBuffer(D3DDevice*) [0x82640DE8]
+// HRESULT D3DDevice_EndCommandBuffer(D3DDevice*) [0x82529A18]
 // The state left dirty would be written into the buffer (Flags bit 5 at
 // Begin); then everything is unbound, and the device is pointed at its side
 // buffer until the next Begin.
@@ -1002,7 +1015,7 @@ u32 D3DDevice_EndCommandBuffer_hook(u32 device_va) {
 }
 
 // void D3DDevice_RunCommandBuffer(D3DDevice*, D3DCommandBuffer*,
-//     DWORD PredicationSelect) [0x821F1A78]
+//     DWORD PredicationSelect) [0x8230F928]
 // Replaces the original, which would send the buffer's packets to the GPU
 // (and on a no-hardware device append to a buffer being recorded).
 void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
@@ -1038,6 +1051,7 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
 #endif
   }
   renut::frame_stats::OnGameFrame();
+  native::HeaderSeqFrame();  // pgr4-nx (2026-12-10, A/B 598): the setters' header sequence, a frame on
   // blur-nx (2026-11-17): the game frames the captures' video waits on (banjo_video_s) and the D3D census reads, counted
   // here rather than in the Present hook (hooks/draw.cpp, which ends in this hook through native::Swap): Blur swaps
   // without Present, so the count stayed 0 and the video never got its first frame (no file in any Ryujinx run).
@@ -1056,7 +1070,7 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
       return *reinterpret_cast<be_u32 *>(device + offset);
     };
     word(d3d::kDeviceOffsetSwapCount) = u32(word(d3d::kDeviceOffsetSwapCount)) + 1;
-    // theft4: GTA IV's flip count (+16552; the vertical blank work sub_829D4BF8 counts a queued flip there, and the
+    // theft4: GTA IV's flip count (+16552; the vertical blank work sub_82A46098 counts a queued flip there, and the
     // original Swap waits while the swaps are 15 ahead of it): every swap has flipped (the working renderer, R2).
     word(16552) = u32(word(d3d::kDeviceOffsetSwapCount));
     const u32 fence_tag = word(d3d::kDeviceOffsetFenceTag);
@@ -1100,6 +1114,7 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
     }
     // The front buffer is the texture the game resolved the frame into.
     Video::NotePresentingSwap(swap_ordinal);  // banjo-nx (2026-10-20): the probe's "input -> GPU done"
+    banjo::display_sync::HoldPresentForCadence(swap_ordinal);  // port 697 (street12_present_two_refreshes, off): even 30 fps steps
     Video::Present(image.texture ? &image : nullptr);
     if (after) {
       rex::latency::NotePresented(swap_ordinal);  // banjo-nx (2026-10-19, input latency)
@@ -1154,12 +1169,12 @@ void D3DDevice_InsertCallback_hook(u32 device, u32 /*type*/, u32 callback, u32 c
 
 constexpr u32 kDeviceOffsetReferenceCount = 0x3C;
 constexpr u32 kDeviceOffsetOwnerThread = 0x2A88;
-constexpr u32 kDeviceCapsVa = 0x820FC1F8;  // N&B's constant D3DCAPS9 (katamari-nx: 0x82161B30->0x820FC1F8)
+constexpr u32 kDeviceCapsVa = 0x820FC1F8;  // N&B's constant D3DCAPS9 (katamari-nx: 0x821854E8->0x820FC1F8)
 constexpr u32 kDeviceCapsSize = 0x130;
 // katamari-nx: XDK 2.0.5632 has no D3D_IsFusion and no such word (N&B's 0x82DC67D4); 0 = not a Fusion GPU.
 constexpr u32 kFusionVa = 0;      // non-zero on a Fusion GPU
 
-// ULONG D3DDevice_AddRef(D3DDevice*) [0x82634AD0]
+// ULONG D3DDevice_AddRef(D3DDevice*) [0x826923F0]
 u32 D3DDevice_AddRef_hook(u32 device_va) {
   native::Device d = native::DeviceAt(device_va);
   if (!d)
@@ -1169,14 +1184,14 @@ u32 D3DDevice_AddRef_hook(u32 device_va) {
   return count;
 }
 
-// void D3DDevice_AcquireThreadOwnership(D3DDevice*) [0x82634B40]
+// void D3DDevice_AcquireThreadOwnership(D3DDevice*) [0x82692460]
 void D3DDevice_AcquireThreadOwnership_hook(u32 device_va) {
   native::Device d = native::DeviceAt(device_va);
   if (d)
     d.SetW(kDeviceOffsetOwnerThread, GuestGetCurrentThreadId());
 }
 
-// void D3DDevice_ReleaseThreadOwnership(D3DDevice*) [0x82634B80]
+// void D3DDevice_ReleaseThreadOwnership(D3DDevice*) [0x826924A0]
 void D3DDevice_ReleaseThreadOwnership_hook(u32 device_va) {
   native::Device d = native::DeviceAt(device_va);
   std::atomic_thread_fence(std::memory_order_seq_cst);  // eieio
@@ -1184,7 +1199,7 @@ void D3DDevice_ReleaseThreadOwnership_hook(u32 device_va) {
     d.SetW(kDeviceOffsetOwnerThread, 0);
 }
 
-// void D3DDevice_GetDeviceCaps(D3DDevice*, D3DCAPS9*) [0x82641480]
+// void D3DDevice_GetDeviceCaps(D3DDevice*, D3DCAPS9*) [0x8267EE70]
 void D3DDevice_GetDeviceCaps_hook(u32 /*device*/, u32 caps_va) {
   auto *caps = GuestPtr<u8>(caps_va);
   const auto *source = GuestPtr<const u8>(kDeviceCapsVa);
@@ -1193,7 +1208,7 @@ void D3DDevice_GetDeviceCaps_hook(u32 /*device*/, u32 caps_va) {
 }
 
 // void D3DDevice_GetDisplayMode(D3DDevice*, UINT iSwapChain, D3DDISPLAYMODE*)
-// [0x82641498]: width, height, refresh rate, format.
+// [0x8267EE88]: width, height, refresh rate, format.
 void D3DDevice_GetDisplayMode_hook(u32 device_va, u32 /*swap_chain*/, mapped_u32 mode) {
   const native::Device d = native::DeviceAt(device_va);
   if (!d || !mode)
@@ -1211,7 +1226,7 @@ void D3DDevice_BlockOnFence_hook(u32 fence) {
     native::BlockOnFence(native::GlobalDevice(), fence);
 }
 
-// void D3D::SynchronizeToPresentationInterval(CDevice*, BOOL) [0x82258778]:
+// void D3D::SynchronizeToPresentationInterval(CDevice*, BOOL) [0x822A16F0]:
 // its swap callback (SwapCallback) and the waits around it go into the ring;
 // the swap is then pending.
 void D3D_SynchronizeToPresentationInterval_hook(u32 device_va, u32 /*immediate*/) {
@@ -1222,7 +1237,7 @@ void D3D_SynchronizeToPresentationInterval_hook(u32 device_va, u32 /*immediate*/
   d.SetB(native::off::Flags1, d.B(native::off::Flags1) | d3d::kSwapFlagPending);
 }
 
-// void D3DResource_GetDevice(D3DResource*, D3DDevice**) [0x8263D4B8]: the
+// void D3DResource_GetDevice(D3DResource*, D3DDevice**) [0x8269AD88]: the
 // device D3D finds through VdGlobalDevice, referenced.
 void D3DResource_GetDevice_hook(u32 /*resource*/, mapped_u32 out_device) {
   const u32 device = native::GlobalDevice();
@@ -1237,7 +1252,7 @@ u32 D3D_IsFusion_hook() {
   return kFusionVa && LoadGuestU32(kFusionVa) != 0 ? 1 : 0;
 }
 
-// D3D's gamma tables (sub_82659140, _Gamma_sRGB 0x82659090): 1024 entries
+// D3D's gamma tables (sub_826A6418, _Gamma_sRGB 0x82659090): 1024 entries
 // taking a 10-bit value through the display's gamma (VdGetCurrentDisplayGamma).
 // Inverse goes from the display's curve to linear. D3D caches the table per
 // display gamma (unk_82FB2558); it is computed per call here.
@@ -1274,7 +1289,7 @@ std::array<u16, 1024> GammaTable(bool inverse) {
   }
   std::array<u16, 1024> table{};
   for (u32 i = 0; i < 1024; ++i) {
-    float v = float(i) * Bits(0x3A802008);  // flt_8219F708, 1 / 1023
+    float v = float(i) * Bits(0x3A802008);  // flt_821B40E8, 1 / 1023
     if (!inverse) {
       v = v > 0.04045 ? float(std::pow(double((v + Bits(0x3D6147AE)) * Bits(0x3F72A76F)), 2.4000000953674316))
                       : v * Bits(0x3D9E8391);
@@ -1323,7 +1338,7 @@ void StoreGamma(native::Device d, const be_u16 (&corrected)[768]) {
 }
 
 // D3DDevice_SetGammaRamp's work: the ramp (D3DGAMMARAMP, 3 x 256 words)
-// through the gamma table (GammaRampCorrected 0x826593F8).
+// through the gamma table (GammaRampCorrected 0x826A66D0).
 void SetGammaRamp(native::Device d, const u16 *ramp) {
   g_gamma_piecewise = false;  // halo3-nx
   const std::array<u16, 1024> table = GammaTable(false);
@@ -1334,7 +1349,7 @@ void SetGammaRamp(native::Device d, const u16 *ramp) {
 }
 
 // D3DDevice_SetPWLGamma's: D3DPWLGAMMA (3 x 128 {base, delta}) through the
-// table (sub_82659490), each segment's end clamped to 0x3FF.
+// table (sub_826A6768), each segment's end clamped to 0x3FF.
 void SetPWLGamma(native::Device d, const u16 *pwl) {
   g_gamma_piecewise = true;  // halo3-nx
   const std::array<u16, 1024> table = GammaTable(false);
@@ -1357,7 +1372,7 @@ void ReadRamp(u32 ramp_va, u16 (&ramp)[768]) {
     ramp[i] = guest ? u16(guest[i]) : 0;
 }
 
-// void D3DDevice_SetGammaRamp(D3DDevice*, const D3DGAMMARAMP*) [0x8261FA08]
+// void D3DDevice_SetGammaRamp(D3DDevice*, const D3DGAMMARAMP*) [0x82608508]
 // (TU3's build dropped the unused Flags between them)
 void D3DDevice_SetGammaRamp_hook(u32 device_va, u32 ramp_va) {
   native::Device d = native::DeviceAt(device_va);
@@ -1368,7 +1383,7 @@ void D3DDevice_SetGammaRamp_hook(u32 device_va, u32 ramp_va) {
   SetGammaRamp(d, ramp);
 }
 
-// void D3DDevice_SetPWLGamma(D3DDevice*, const D3DPWLGAMMA*) [0x8261FAD0]
+// void D3DDevice_SetPWLGamma(D3DDevice*, const D3DPWLGAMMA*) [0x826085D0]
 // (TU3's build dropped the unused Flags between them)
 void D3DDevice_SetPWLGamma_hook(u32 device_va, u32 pwl_va) {
   native::Device d = native::DeviceAt(device_va);
@@ -1390,7 +1405,7 @@ void D3D_InitializeApiState_hook(u32 device) {
 u32 D3D_InitializePresentationParameters_hook(u32 device, u32 parameters) {
   // Port 512 (vivapinata-nx 7cd9761f, 2026-12-02): port 496's frame_cap "Game" read the presentation interval only in
   // InitializeTitleDevice (Direct3D_CreateDevice's path). A game that sets its device up with its own init calls this
-  // instead (Viva Pinata: sub_821C0480 calls the init sub_8246BB88 itself), so "Game" never saw its interval 2 and
+  // instead (Viva Pinata: sub_8234B3D8 calls the init sub_824A3B20 itself), so "Game" never saw its interval 2 and
   // paced as "Off". Every path through the presentation parameters passes here: read it here as well (a reset's new
   // parameters too). frame_cap "Off" or a number still decides as before.
   if (parameters)
@@ -1430,7 +1445,7 @@ void Swap(u32 device_va, u32 front_buffer, u32 parameters) {
   D3DDevice_Swap_hook(device_va, front_buffer, parameters);
 }
 
-// CDevice::SetFence (0x82246420): with immediate fences the device writes the
+// CDevice::SetFence (0x82220C30): with immediate fences the device writes the
 // completion itself (unless +0x541C is set); otherwise the fence completes on
 // the render thread, as a KickOff's. A device recording a command buffer
 // would put it into the buffer, which runs on the host.
@@ -1456,62 +1471,62 @@ void SetFence(u32 device_va) {
 
 } // namespace renut::gpu::native
 
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E0590, D3DDevice_InsertCallback_hook);  // D3DDevice_InsertCallback  // katamari-nx: N&B sub_821CAF18, signature 0.88 (next 0.59)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D01C8, D3DDevice_AddRef_hook);  // D3DDevice_AddRef  // katamari-nx: N&B sub_82634AD0, signature 1.00 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0430, D3DDevice_AcquireThreadOwnership_hook);  // D3DDevice_AcquireThreadOwnership  // katamari-nx: N&B sub_82634B40, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0470, D3DDevice_ReleaseThreadOwnership_hook);  // D3DDevice_ReleaseThreadOwnership  // katamari-nx: N&B sub_82634B80, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E6410, D3DDevice_GetDeviceCaps_hook);  // D3DDevice_GetDeviceCaps  // katamari-nx: N&B sub_82641480, D3DDevice_GetDeviceCaps: memcpy(out, 0x820FC1F8, 304), N&B's memcpy(out, 0x82161B30, 304)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_82641498, D3DDevice_GetDisplayMode_hook);  // D3DDevice_GetDisplayMode  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824E67A0 0.38, next 0.35))
-BANJO_RENUT_UNHOOKED_HOOK(sub_8225D1D0, D3DDevice_BlockOnFence_hook);  // D3DDevice_BlockOnFence  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824E8610 0.51, next 0.51))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E89E8, D3D_SynchronizeToPresentationInterval_hook);  // D3D_SynchronizeToPresentationInterval  // katamari-nx: N&B sub_82258778, D3D_SynchronizeToPresentationInterval: called by Present before the resolve; sig 0.72/0.39  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263D4B8, D3DResource_GetDevice_hook);  // D3DResource_GetDevice  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824E8610 0.43, next 0.43))
-BANJO_RENUT_UNHOOKED_HOOK(sub_82BC8078, D3D_IsFusion_hook);  // D3D_IsFusion  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824903A8 0.56, next 0.43))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DE218, D3DDevice_SetGammaRamp_hook);  // D3DDevice_SetGammaRamp  // katamari-nx: N&B sub_82636F48, D3DDevice_SetGammaRamp: InitializePresentationParameters calls it, then SetPWLGamma, in N&B's order; sig 0.63 for both  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DE2F8, D3DDevice_SetPWLGamma_hook);  // D3DDevice_SetPWLGamma  // katamari-nx: N&B sub_82637018, D3DDevice_SetPWLGamma: as above  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0598, Direct3D_CreateDevice_hook);  // Direct3D_CreateDevice  // katamari-nx: N&B sub_82634990, Direct3D_CreateDevice: allocates the 0x5700 device (li r3,22272 / 128 alignment, sub_824D0240), calls the device init sub_824E18D0 (XenonGpu_Initialize, InitializePresentationParameters, InitializeApiState); sig 0.39 because N&B inlines that init  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0368, D3DDevice_Release_hook);  // D3DDevice_Release  // katamari-nx: N&B sub_82634AE8, signature 1.00 (next 0.59)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824ED278, D3D_XenonGpu_Initialize_hook);  // D3D_XenonGpu_Initialize  // katamari-nx: N&B sub_8264B748, D3D_XenonGpu_Initialize: called by the device init sub_824E18D0 after the -1 words; sig 0.66/0.23  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E11A0, D3D_InitializeApiState_hook);  // D3D_InitializeApiState  // katamari-nx: N&B sub_82641BC8, D3D_InitializeApiState: called by the device init; reads PresentInterval +13572 and BehaviorFlags +22264; sig 0.58/0.25  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E1408, D3D_InitializePresentationParameters_hook);  // D3D_InitializePresentationParameters  // katamari-nx: N&B sub_82641EA8, D3D_InitializePresentationParameters: makes the auto surfaces (+14800..14808) with CreateTexture / CreateSurface; sig 0.65/0.27  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E1B50, D3D_CDevice_Uninitialize_hook);  // D3D_CDevice_Uninitialize  // katamari-nx: N&B sub_82642568, D3D_CDevice_Uninitialize: VdShutdownEngines, VdSetGraphicsInterruptCallback; sig 0.40/0.26  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82512B18, D3DDevice_InsertCallback_hook);  // D3DDevice_InsertCallback  // katamari-nx: N&B sub_821CAF18, signature 0.88 (next 0.59)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261BF20, D3DDevice_AddRef_hook);  // D3DDevice_AddRef  // katamari-nx: N&B sub_826923F0, signature 1.00 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C188, D3DDevice_AcquireThreadOwnership_hook);  // D3DDevice_AcquireThreadOwnership  // katamari-nx: N&B sub_82692460, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C1C8, D3DDevice_ReleaseThreadOwnership_hook);  // D3DDevice_ReleaseThreadOwnership  // katamari-nx: N&B sub_826924A0, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82517778, D3DDevice_GetDeviceCaps_hook);  // D3DDevice_GetDeviceCaps  // katamari-nx: N&B sub_8267EE70, D3DDevice_GetDeviceCaps: memcpy(out, 0x820FC1F8, 304), N&B's memcpy(out, 0x821854E8, 304)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8267EE88, D3DDevice_GetDisplayMode_hook);  // D3DDevice_GetDisplayMode  // katamari-nx: not hooked (signature too weak or ambiguous (sub_82517B00 0.38, next 0.35))
+BANJO_RENUT_UNHOOKED_HOOK(sub_8225D1D0, D3DDevice_BlockOnFence_hook);  // D3DDevice_BlockOnFence  // katamari-nx: not hooked (signature too weak or ambiguous (sub_825199A0 0.51, next 0.51))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82519E38, D3D_SynchronizeToPresentationInterval_hook);  // D3D_SynchronizeToPresentationInterval  // katamari-nx: N&B sub_822A16F0, D3D_SynchronizeToPresentationInterval: called by Present before the resolve; sig 0.72/0.39  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8269AD88, D3DResource_GetDevice_hook);  // D3DResource_GetDevice  // katamari-nx: not hooked (signature too weak or ambiguous (sub_825199A0 0.43, next 0.43))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82BC8078, D3D_IsFusion_hook);  // D3D_IsFusion  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824B96E0 0.56, next 0.43))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82625908, D3DDevice_SetGammaRamp_hook);  // D3DDevice_SetGammaRamp  // katamari-nx: N&B sub_82694818, D3DDevice_SetGammaRamp: InitializePresentationParameters calls it, then SetPWLGamma, in N&B's order; sig 0.63 for both  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_826259E8, D3DDevice_SetPWLGamma_hook);  // D3DDevice_SetPWLGamma  // katamari-nx: N&B sub_826948E8, D3DDevice_SetPWLGamma: as above  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C2F0, Direct3D_CreateDevice_hook);  // Direct3D_CreateDevice  // katamari-nx: N&B sub_826922B0, Direct3D_CreateDevice: allocates the 0x5700 device (li r3,22272 / 128 alignment, sub_8261BF98), calls the device init sub_82513E50 (XenonGpu_Initialize, InitializePresentationParameters, InitializeApiState); sig 0.39 because N&B inlines that init  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C0C0, D3DDevice_Release_hook);  // D3DDevice_Release  // katamari-nx: N&B sub_82692408, signature 1.00 (next 0.59)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824ED278, D3D_XenonGpu_Initialize_hook);  // D3D_XenonGpu_Initialize  // katamari-nx: N&B sub_826AD038, D3D_XenonGpu_Initialize: called by the device init sub_82513E50 after the -1 words; sig 0.66/0.23  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_825137F8, D3D_InitializeApiState_hook);  // D3D_InitializeApiState  // katamari-nx: N&B sub_82641BC8, D3D_InitializeApiState: called by the device init; reads PresentInterval +13572 and BehaviorFlags +22264; sig 0.58/0.25  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82512E10, D3D_InitializePresentationParameters_hook);  // D3D_InitializePresentationParameters  // katamari-nx: N&B sub_82641EA8, D3D_InitializePresentationParameters: makes the auto surfaces (+14800..14808) with CreateTexture / CreateSurface; sig 0.65/0.27  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_825140D0, D3D_CDevice_Uninitialize_hook);  // D3D_CDevice_Uninitialize  // katamari-nx: N&B sub_82678F88, D3D_CDevice_Uninitialize: VdShutdownEngines, VdSetGraphicsInterruptCallback; sig 0.40/0.26  // theft4: not hooked on GTA IV (Katamari's address)
 BANJO_RENUT_UNHOOKED_HOOK(sub_824E0298, KickOff_hook);  // D3D_CDevice_KickOff  // katamari-nx: N&B sub_821DFFF0, signature 0.80 (next 0.41)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E0110, KickOffSegment_hook);  // D3D_CDevice_KickOffSegment  // katamari-nx: N&B sub_821DFC08, D3D_CDevice_KickOffSegment: sig 0.71/0.31; CommandBuffer +13492, InKickOff +13216 as the zones say  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E04B0, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig  // katamari-nx: N&B sub_821C7360, D3D_CDevice_BeginRingBig: sig 0.67/0.32  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8255A200, BeginRingManual_hook);  // D3D_CDevice_BeginRingManual  // katamari-nx: N&B sub_82A6DD88, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DF3F0, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // katamari-nx: N&B sub_821FC4B8, D3D_RingBufferDeviceAllocate: sig 0.61/0.31  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_821FC318, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DFF98 0.38, next 0.31))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E05E8, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // katamari-nx: N&B sub_82640090, D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; sig 0.70/0.21  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E8E90, D3DDevice_Swap_hook);  // D3DDevice_Swap  // katamari-nx: N&B sub_822554F8, D3DDevice_Swap: the only VdSwap caller; sig 0.53/0.26  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82640818, D3DDevice_BeginCommandBuffer_hook);  // D3DDevice_BeginCommandBuffer  // katamari-nx: not hooked (D3DDevice_BeginCommandBuffer: no clear counterpart (sig 0.27); census first)
-BANJO_RENUT_UNHOOKED_HOOK(sub_82640DE8, D3DDevice_EndCommandBuffer_hook);  // D3DDevice_EndCommandBuffer  // katamari-nx: not hooked (D3DDevice_EndCommandBuffer: no clear counterpart (sig 0.49/0.48))
-BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_821F1A78, D3DDevice_RunCommandBuffer_hook);  // D3DDevice_RunCommandBuffer  // katamari-nx: not hooked (D3DDevice_RunCommandBuffer: no clear counterpart (sig 0.50/0.48))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DFC48, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence  // katamari-nx: N&B sub_8225D370, D3D_CDevice_BlockOnFence: sig 0.55/0.32  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0290, CBlocker_Check_hook);  // D3D_CBlocker_Check  // katamari-nx: N&B sub_82634740, D3D_CBlocker_Check: sig 0.66/0.26  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E03D0, IsFencePending_hook);  // D3DDevice_IsFencePending  // katamari-nx: N&B sub_8225D468, D3DDevice_IsFencePending: sig 0.71/0.47  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_825126A8, KickOffSegment_hook);  // D3D_CDevice_KickOffSegment  // katamari-nx: N&B sub_821F7218, D3D_CDevice_KickOffSegment: sig 0.71/0.31; CommandBuffer +13492, InKickOff +13216 as the zones say  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82512A40, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig  // katamari-nx: N&B sub_82290C08, D3D_CDevice_BeginRingBig: sig 0.67/0.32  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82594798, BeginRingManual_hook);  // D3D_CDevice_BeginRingManual  // katamari-nx: N&B sub_82A6DD88, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_825119A8, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // katamari-nx: N&B sub_821FC4B8, D3D_RingBufferDeviceAllocate: sig 0.61/0.31  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_821FC318, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // katamari-nx: not hooked (signature too weak or ambiguous (sub_82512530 0.38, next 0.31))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82512B70, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // katamari-nx: N&B sub_82528CC0, D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; sig 0.70/0.21  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_826735A0, D3DDevice_Swap_hook);  // D3DDevice_Swap  // katamari-nx: N&B sub_822554F8, D3DDevice_Swap: the only VdSwap caller; sig 0.53/0.26  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82529448, D3DDevice_BeginCommandBuffer_hook);  // D3DDevice_BeginCommandBuffer  // katamari-nx: not hooked (D3DDevice_BeginCommandBuffer: no clear counterpart (sig 0.27); census first)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82529A18, D3DDevice_EndCommandBuffer_hook);  // D3DDevice_EndCommandBuffer  // katamari-nx: not hooked (D3DDevice_EndCommandBuffer: no clear counterpart (sig 0.49/0.48))
+BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_8230F928, D3DDevice_RunCommandBuffer_hook);  // D3DDevice_RunCommandBuffer  // katamari-nx: not hooked (D3DDevice_RunCommandBuffer: no clear counterpart (sig 0.50/0.48))
+BANJO_RENUT_UNHOOKED_HOOK(sub_825121F0, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence  // katamari-nx: N&B sub_8225D370, D3D_CDevice_BlockOnFence: sig 0.55/0.32  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261BFE8, CBlocker_Check_hook);  // D3D_CBlocker_Check  // katamari-nx: N&B sub_82692060, D3D_CBlocker_Check: sig 0.66/0.26  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82512960, IsFencePending_hook);  // D3DDevice_IsFencePending  // katamari-nx: N&B sub_8225D468, D3DDevice_IsFencePending: sig 0.71/0.47  // theft4: not hooked on GTA IV (Katamari's address)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // theft4 (2026-11-12, docs/switch-port/20 U4b): GTA IV's device path and bindings (European base, Direct3D 2.0.6274;
 // tools/ultimate/gta4_hook_bindings.csv, each address in docs/switch-port/18 section 2). The device is created as
 // sa2-nx's renderer created it and GTA IV ran on the console (runs 66-72; thirdparty/renut's device.cpp): the
-// original Direct3D_CreateDevice without hardware, then what GTA IV's hardware path (sub_829DF3F0) gives the title
+// original Direct3D_CreateDevice without hardware, then what GTA IV's hardware path (sub_82A50890) gives the title
 // device apart from the GPU. The base's native creation (Direct3D_CreateDevice_hook and its callees above) is not
 // hooked on GTA IV. Not hooked, on purpose (the working renderer's notes):
-//   - D3DDevice_InsertCallback (sub_829D8810): its only caller is EndTiling, with Direct3D's own worker callback
-//     (sub_829DDD30), which wakes a worker thread this path does not create; the tile block is never submitted.
-//   - SynchronizeToPresentationInterval (sub_829D5158 / sub_829D50D8): only the original Swap calls them, and the Swap
+//   - D3DDevice_InsertCallback (sub_82A49CB0): its only caller is EndTiling, with Direct3D's own worker callback
+//     (sub_82A4F1D0), which wakes a worker thread this path does not create; the tile block is never submitted.
+//   - SynchronizeToPresentationInterval (sub_82A465F8 / sub_82A46578): only the original Swap calls them, and the Swap
 //     is hooked.
 //   - D3DDevice_IsFencePending and D3DDevice_SetRingBufferParameters: not located in GTA IV's image (no caller found).
-REX_EXTERN(__imp__sub_829D0218);  // Direct3D_CreateDevice, the original
-REX_EXTERN(__imp__sub_829DEF28);  // D3D::InitializePresentationParameters (CDevice*, D3DPRESENT_PARAMETERS*)
-REX_EXTERN(__imp__sub_829DECC0);  // D3D::InitializeApiState (CDevice*)
-REX_EXTERN(__imp__sub_829DF308);  // registers the library's graphics interrupt handler (CDevice*)
-REX_EXTERN(__imp__sub_829D0B80);  // the device's prebuilt commands (CDevice*), hardware path
-REX_EXTERN(__imp__sub_829CA608);  // ResetAllState (CDevice*, 0)
+REX_EXTERN(__imp__sub_82A416B8);  // Direct3D_CreateDevice, the original
+REX_EXTERN(__imp__sub_82A503C8);  // D3D::InitializePresentationParameters (CDevice*, D3DPRESENT_PARAMETERS*)
+REX_EXTERN(__imp__sub_82A50160);  // D3D::InitializeApiState (CDevice*)
+REX_EXTERN(__imp__sub_82A507A8);  // registers the library's graphics interrupt handler (CDevice*)
+REX_EXTERN(__imp__sub_82A42020);  // the device's prebuilt commands (CDevice*), hardware path
+REX_EXTERN(__imp__sub_82A3BAA8);  // ResetAllState (CDevice*, 0)
 
 namespace {
 
 // HRESULT Direct3D_CreateDevice(UINT Adapter, D3DDEVTYPE DeviceType, void*, DWORD BehaviorFlags,
-//     D3DPRESENT_PARAMETERS*, IDirect3DDevice9 **ppReturnedDeviceInterface) [sub_829D0218]
+//     D3DPRESENT_PARAMETERS*, IDirect3DDevice9 **ppReturnedDeviceInterface) [sub_82A416B8]
 void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
   const u32 device_type = ctx.r4.u32;
   u32 behavior_flags = ctx.r6.u32;
@@ -1537,7 +1552,7 @@ void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
 
   // GTA IV's own no-hardware device.
   ctx.r4.u64 = kDeviceTypeNoHardware;
-  __imp__sub_829D0218(ctx, base);
+  __imp__sub_82A416B8(ctx, base);
   if (ctx.r3.u32 != 0)
     return;
   const u32 device_va = LoadGuestU32(out_va);
@@ -1547,34 +1562,34 @@ void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
     return;
   }
   u8 *bytes = d.bytes;
-  // Its ring was the side buffer, marked out of command memory (sub_829D74C0): from here the sink. Fences complete as
+  // Its ring was the side buffer, marked out of command memory (sub_82A48960): from here the sink. Fences complete as
   // they are written until the title device is set up.
   bytes[kDeviceOffsetFlags2] &= u8(~0x20);
   bytes[kDeviceOffsetFlags2] |= kDeviceFlagImmediateFences;
   WriteU32(bytes, kDeviceOffsetFenceCompletion, fence_va);
-  WriteU32(bytes, 10900, fence_va + 0x80);  // GTA IV: +10900 (the interrupt handler sub_829D7318 reads it)
+  WriteU32(bytes, 10900, fence_va + 0x80);  // GTA IV: +10900 (the interrupt handler sub_82A487B8 reads it)
   native::RewindRing(d);
 
   if (title_device) {
     RtlInitializeCriticalSection(device_va + kDeviceOffsetCriticalSection0);
     RtlInitializeCriticalSection(device_va + kDeviceOffsetCriticalSection1);
-    // What GTA IV's hardware path (sub_829DF3F0) also gives the title device apart from the GPU, as step R1 ran it:
+    // What GTA IV's hardware path (sub_82A50890) also gives the title device apart from the GPU, as step R1 ran it:
     // the flag it sets, the graphics interrupt handler (the vertical blank's count and the title's blank callback are
-    // the library's, sub_829D4BF8), the prebuilt commands.
+    // the library's, sub_82A46098), the prebuilt commands.
     bytes[10942] |= 0x04;
     ctx.r3.u64 = device_va;
-    __imp__sub_829DF308(ctx, base);
+    __imp__sub_82A507A8(ctx, base);
     if (!ctx.r3.u32)
-      RGPU_ERROR("Direct3D_CreateDevice: the graphics interrupt set-up (sub_829DF308) failed");
+      RGPU_ERROR("Direct3D_CreateDevice: the graphics interrupt set-up (sub_82A507A8) failed");
     if (const u32 global = LoadGuestU32(kVdGlobalDeviceImportSlot))
       *GuestPtr<be_u32>(global) = device_va;
     if (!(behavior_flags & 0x100) && !(behavior_flags & 0x3F000000))
       behavior_flags |= 0xC000000;
     WriteU32(bytes, d3d::kDeviceOffsetBehaviorFlags, behavior_flags);
     ctx.r3.u64 = device_va;
-    __imp__sub_829D0B80(ctx, base);
+    __imp__sub_82A42020(ctx, base);
     if (!ctx.r3.u32)
-      RGPU_ERROR("Direct3D_CreateDevice: the device's prebuilt commands (sub_829D0B80) failed");
+      RGPU_ERROR("Direct3D_CreateDevice: the device's prebuilt commands (sub_82A42020) failed");
     WriteU32(bytes, kDeviceOffsetsMinusOne[0], 0xFFFFFFFFu);
     WriteU32(bytes, kDeviceOffsetsMinusOne[1], 0xFFFFFFFFu);
     const float frequency = float(KeQueryPerformanceFrequency());
@@ -1583,7 +1598,7 @@ void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
     if (present_parameters) {
       ctx.r3.u64 = device_va;
       ctx.r4.u64 = present_parameters;
-      __imp__sub_829DEF28(ctx, base);
+      __imp__sub_82A503C8(ctx, base);
       if (!ctx.r3.u32) {
         RGPU_ERROR("Direct3D_CreateDevice: InitializePresentationParameters failed");
         ctx.r3.u64 = kE_OUTOFMEMORY;
@@ -1591,11 +1606,11 @@ void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
       }
     }
     ctx.r3.u64 = device_va;
-    __imp__sub_829DECC0(ctx, base);
-    // As GTA IV's hardware path ends: every state dirty, and the 41 words of -1 (sub_829E1BB8).
+    __imp__sub_82A50160(ctx, base);
+    // As GTA IV's hardware path ends: every state dirty, and the 41 words of -1 (sub_82A53058).
     ctx.r3.u64 = device_va;
     ctx.r4.u64 = 0;
-    __imp__sub_829CA608(ctx, base);
+    __imp__sub_82A3BAA8(ctx, base);
     for (u32 i = 0; i < 41; ++i)
       WriteU32(bytes, kDeviceOffsetTitleMinusOne + 4 * i, 0xFFFFFFFFu);
     native::RewindRing(d);
@@ -1607,7 +1622,7 @@ void Gta4CreateDevice(PPCContext &ctx, uint8_t *base) {
   ctx.r3.u64 = 0;  // S_OK
 }
 
-// GTA IV's ring segment allocator (sub_829D8138 (CDevice*, DWORD Dwords): KickOffSegment, BeginRingBig and Swap call
+// GTA IV's ring segment allocator (sub_82A495D8 (CDevice*, DWORD Dwords): KickOffSegment, BeginRingBig and Swap call
 // it for a new segment): the sink again. Non-zero: the callers retry the ring, which has the room.
 u32 Gta4NewSegment_hook(u32 device_va, u32 /*dwords*/) {
   native::Device d = native::DeviceAt(device_va);
@@ -1620,34 +1635,34 @@ u32 Gta4NewSegment_hook(u32 device_va, u32 /*dwords*/) {
 
 }  // namespace
 
-BANJO_RENUT_HOOK_RAW(sub_829D0218) {  // Direct3D_CreateDevice [Katamari sub_824D0598; SA2 sub_8254FC10]
+BANJO_RENUT_HOOK_RAW(sub_82A416B8) {  // Direct3D_CreateDevice [Katamari sub_8261C2F0; SA2 sub_82589C10]
   Gta4CreateDevice(ctx, base);
 }
-BANJO_RENUT_HOOK(sub_829D8518, KickOff_hook);  // D3D_CDevice_KickOff [Katamari sub_824E0298]
-BANJO_RENUT_HOOK(sub_829D8390, KickOffSegment_hook);  // KickOff's tail, the next segment [Katamari sub_824E0110]
-BANJO_RENUT_HOOK(sub_829D8730, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig [Katamari sub_824E04B0]
-BANJO_RENUT_HOOK(sub_829D74E8, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate [Katamari sub_824DF3F0]
-BANJO_RENUT_HOOK(sub_829D76F0, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData [Katamari not hooked] (theft4: the plain form: in the base _SHARED defines no hook)
-BANJO_RENUT_HOOK(sub_829D8138, Gta4NewSegment_hook);  // the ring segment allocator [SA2 sub_8254DA90]
-BANJO_RENUT_HOOK(sub_829D5338, D3DDevice_Swap_hook);  // D3DDevice_Swap [Katamari sub_824E8E90]
-BANJO_RENUT_HOOK(sub_829D7D40, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence [Katamari sub_824DFC48]
-BANJO_RENUT_HOOK(sub_829CFE80, CBlocker_Check_hook);  // D3D_CBlocker_Check [Katamari sub_824D0290]
+BANJO_RENUT_HOOK(sub_82A499B8, KickOff_hook);  // D3D_CDevice_KickOff [Katamari sub_824E0298]
+BANJO_RENUT_HOOK(sub_82A49830, KickOffSegment_hook);  // KickOff's tail, the next segment [Katamari sub_825126A8]
+BANJO_RENUT_HOOK(sub_82A49BD0, BeginRingBig_hook);  // D3D_CDevice_BeginRingBig [Katamari sub_82512A40]
+BANJO_RENUT_HOOK(sub_82A48988, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate [Katamari sub_825119A8]
+BANJO_RENUT_HOOK(sub_82A48B90, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData [Katamari not hooked] (theft4: the plain form: in the base _SHARED defines no hook)
+BANJO_RENUT_HOOK(sub_82A495D8, Gta4NewSegment_hook);  // the ring segment allocator [SA2 sub_82587B18]
+BANJO_RENUT_HOOK(sub_82A467D8, D3DDevice_Swap_hook);  // D3DDevice_Swap [Katamari sub_826735A0]
+BANJO_RENUT_HOOK(sub_82A491E0, BlockOnFence_hook);  // D3D_CDevice_BlockOnFence [Katamari sub_825121F0]
+BANJO_RENUT_HOOK(sub_82A41320, CBlocker_Check_hook);  // D3D_CBlocker_Check [Katamari sub_8261BFE8]
 
-// The hardware submission of a command block (it writes the GPU's ring registers). sub_829D8290 reaches it for the
-// title device, whose ring set-up (sub_829D8868) is left out: the block is the GPU's, nothing here reads it.
-BANJO_RENUT_HOOK_RAW(sub_829D77D8) {
+// The hardware submission of a command block (it writes the GPU's ring registers). sub_82A49730 reaches it for the
+// title device, whose ring set-up (sub_82A49D08) is left out: the block is the GPU's, nothing here reads it.
+BANJO_RENUT_HOOK_RAW(sub_82A48C78) {
   (void)ctx;
   (void)base;
 }
 
 // BOOL EndTiling's tail (CDevice*, DWORD TileCount, DWORD Processors) [N&B sub_82210138]: the end of
-// D3DDevice_EndTiling (sub_829CD908). The original closes the segment the tiles' commands were recorded in, hands it to
-// the GPU as a command block (sub_829D7C68: one more pending block at +11000) behind a ring callback (sub_829DDD30)
+// D3DDevice_EndTiling (sub_82A3EDA8). The original closes the segment the tiles' commands were recorded in, hands it to
+// the GPU as a command block (sub_82A49108: one more pending block at +11000) behind a ring callback (sub_82A4F1D0)
 // that wakes Direct3D's worker thread, which replays the block once per tile. This renderer draws the tiled frame once
 // at full size (hooks/draw.cpp), so the tail keeps its device work and leaves the block out: the tiling words
 // cleared, the seven segment lists ended, the batch's fence. Step R1 found it: without this the wait for an idle GPU
-// (sub_829D8798) never ended at the first frame of the 3D scene.
-BANJO_RENUT_HOOK_RAW(sub_829DDF28) {
+// (sub_82A49C38) never ended at the first frame of the 3D scene.
+BANJO_RENUT_HOOK_RAW(sub_82A4F3C8) {
   const u32 device_va = ctx.r3.u32;
   native::Device d = native::DeviceAt(device_va);
   if (!d) {
@@ -1664,7 +1679,7 @@ BANJO_RENUT_HOOK_RAW(sub_829DDF28) {
     return;
   }
   for (u32 i = 0; i < 7; ++i)
-    d.SetW(13232 + i * 20 + 12, 0);  // sub_829D73D0 without the jump words a GPU would follow
+    d.SetW(13232 + i * 20 + 12, 0);  // sub_82A48870 without the jump words a GPU would follow
   native::SetFence(device_va);
   native::RewindRing(d);
   ctx.r3.u64 = 0;

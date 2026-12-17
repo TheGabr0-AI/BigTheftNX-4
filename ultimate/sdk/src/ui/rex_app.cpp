@@ -80,6 +80,17 @@ extern "C" int RexSwitchEnsureForwarderNpdm(void);
 // (OnShutdown: the renderer stops its threads, waits for the GPU's queued work and saves its caches' last batch) on a
 // thread of its own, waited for at most 3 s, before the hard exit. The close is held until then (appletLockExit after
 // the config is read; Horizon still ends the process 15 s after the request). Off: the hard exit at once, as before.
+// Port 559 (me2a-nx): the entry XEX looked for in the game's file system too (a stand-in such as default.xex.lz4b).
+REXCVAR_DEFINE_BOOL(entry_xex_check_vfs, true, "Kernel",
+                    "At start, default.xex is found when the game's file system has it (an installer's stand-in, such as "
+                    "default.xex.lz4b, loads as the game reads it). false: only the plain file in game_data_root, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Port 565 (fnv-nx, CypherNoodle/FNV-NX at e9e53ce, its rex_app.cpp): the paths were taken from the keys before the
+// config file was loaded, so a game_data_root or update_data_root set in the toml did nothing.
+REXCVAR_DEFINE_BOOL(config_toml_data_roots, true, "Kernel",
+                    "A game_data_root or update_data_root set in the config file is used (the command line's and the "
+                    "application's own are read before the file is). false: the file's two are ignored, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_switch_close_shutdown, false, "GPU",
                     "Switch: closing from HOME runs the app's shutdown (at most 3 s: GPU work finished, caches "
                     "saved) before the process ends")
@@ -212,6 +223,23 @@ bool ReXApp::SetupEnvironment() {
     rex::cvar::LoadConfigString(built_in, "built-in defaults");
   if (std::filesystem::exists(config_path_))
     rex::cvar::LoadConfig(config_path_);
+  // Port 565 (fnv-nx; config_toml_data_roots): a data root the config changed (only then: the command line's, or what
+  // OnConfigurePaths made of it, stays otherwise) replaces the one taken above.
+  std::string toml_roots_said;
+  if (REXCVAR_GET(config_toml_data_roots)) {
+    const std::string game_after = REXCVAR_GET(game_data_root);
+    if (!game_after.empty() && game_after != game_data_cvar) {
+      game_data_root_ = game_after;
+      resolved_defaults_.game_data_root = game_data_root_;
+      toml_roots_said += " game_data_root=" + game_after;
+    }
+    const std::string update_after = REXCVAR_GET(update_data_root);
+    if (!update_after.empty() && update_after != update_data_cvar) {
+      update_data_root_ = update_after;
+      resolved_defaults_.update_data_root = update_data_root_;
+      toml_roots_said += " update_data_root=" + update_after;
+    }
+  }
   OnPostConfig();
 #if REX_PLATFORM_SWITCH
   // banjo-nx (2026-10-27): the four-core mode's keys as the toml sets them (main read them before the toml was loaded:
@@ -251,6 +279,8 @@ bool ReXApp::SetupEnvironment() {
     REXLOG_ERROR("CONFIG NOT LOADED (every setting in it ignored): {}", rex::cvar::LastConfigError());
   else if (std::filesystem::exists(config_path_))
     REXLOG_INFO("Loaded config: {}", config_path_.string());
+  if (!toml_roots_said.empty())  // port 565
+    REXLOG_INFO("Data roots from the config file (config_toml_data_roots):{}", toml_roots_said);
   else
     REXLOG_INFO("No config file at {}: defaults", config_path_.string());
 
@@ -371,7 +401,20 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     std::string host_tail{tail};
     std::replace(host_tail.begin(), host_tail.end(), '\\', '/');
     auto xex_host = paths.game_data_root / host_tail;
-    if (!std::filesystem::is_regular_file(xex_host)) {
+    // Port 559 (me2a-nx v1.0.2, JohnJames29/ME2A-NX's source of 2026-12-04): the game's file system answers too, as
+    // LoadXexImage below reads the image through it: an installer's stand-in (default.xex.lz4b, rex/filesystem/
+    // lz4_blocks.h) loads, but the host file alone was looked for and the start stopped here. entry_xex_check_vfs false:
+    // the host file only, as before.
+    std::error_code xex_ec;
+    bool found = std::filesystem::is_regular_file(xex_host, xex_ec);
+    if (!found && REXCVAR_GET(entry_xex_check_vfs) && runtime_ && runtime_->file_system()) {
+      found = runtime_->file_system()->ResolvePath(xex_image) != nullptr;
+      if (found) {
+        REXLOG_INFO("Entrypoint XEX {}: no {} on the host, the game's file system has it (a stand-in)", xex_image,
+                    xex_host.string());
+      }
+    }
+    if (!found) {
       auto msg = fmt::format("Entrypoint XEX not found: {}", xex_host.string());
       REXLOG_ERROR("{}", msg);
       rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);

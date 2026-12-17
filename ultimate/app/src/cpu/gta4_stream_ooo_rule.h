@@ -1,9 +1,9 @@
 // Theft4-NX (U52f ST4, docs/switch-port/31 section 5): the streaming loader's completion ring with the finished slots
 // first. Pure: tools/ultimate/test_stream_ooo_rule.cpp tests it on the host.
 //
-// The loader's pump (sub_82643060) completes ring[(head + 1) & 7] while its event is signalled, in ring order, and stops
+// The loader's pump (sub_82679A90) completes ring[(head + 1) & 7] while its event is signalled, in ring order, and stops
 // at the first slot still reading: a slow read at the head held every finished one behind it. Before the game's update
-// (sub_82643388), the in-flight window ring[head + 1 .. head + in_flight] is reordered so the finished slots come first,
+// (sub_82679DB8), the in-flight window ring[head + 1 .. head + in_flight] is reordered so the finished slots come first,
 // each group in its old order. The set of slots, the head, the count and the dispatch's view (it finds a slot by
 // scanning the ring) are unchanged; only the order of completion moves.
 #pragma once

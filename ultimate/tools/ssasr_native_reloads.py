@@ -19,7 +19,7 @@ already has: they are moved into the fallback branch, the only one that can chan
 (a reload of a register the block did not store stays on both paths: the value the code had before, exactly).
 
 Only for the natives listed in NATIVES (checked by hand: none writes the context). The engine-constants native
-(sub_82468C28) makes 16 memcpy calls a draw this way. Idempotent; run by tools/post_codegen.py after
+(sub_824A0B10) makes 16 memcpy calls a draw this way. Idempotent; run by tools/post_codegen.py after
 ssasr_native_gen.py.
 
   python tools/ssasr_native_reloads.py [--gen app/generated] [--check]
@@ -30,7 +30,7 @@ import os
 import re
 
 # Natives whose Native() writes no PPCContext field (read from banjo_hand_natives.h): the game's memcpy.
-NATIVES = ['8216F670']
+NATIVES = ['82195E28']
 
 BLOCK = re.compile(
     r'\{ (?P<stores>(?:ctx\.\w+ = l_\w+; )*)REX_CARD_FLUSH\(\); if \(!::banjo::hand::n_(?P<n>[0-9A-F]{8})::Native\(ctx, base, s\)\) '

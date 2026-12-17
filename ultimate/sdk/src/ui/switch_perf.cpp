@@ -133,6 +133,7 @@ std::string FindStackProfileFlag() {
   return {};
 }
 std::atomic<bool> g_stacks_active{false};
+std::atomic<bool> g_battery_diag{false};  // Theft4-NX (C2, EN1): t4_battery_diag
 constexpr u64 kReportSeconds = 10;
 /*
  * Let the game start first. This only delays stack sampling and the first report, which read the
@@ -146,6 +147,9 @@ constexpr size_t kFrames = 10;
 constexpr unsigned kCounterCount = 64;
 }  // namespace
 extern "C" const char* RexAppBuildStamp(void);  // port 193: switch_crash_hooks.c (weak), app/src/build_stamp.cpp
+extern "C" void RexReadCensusDump(FILE* f);  // kanelynch-nx: exception_handler_switch.cpp
+extern "C" void RexSpecLoadReport(FILE* f);  // C7T (port 755): exception_handler_switch.cpp
+extern "C" uint32_t g_rex_read_census;
 extern "C" uint8_t* RexGmBase(void);            // ssasr-nx (loads batch M1): guest_memory_switch.cpp, the guest window
 namespace {
 // banjo-nx (2026-11-01, the public build; port 230): whether rex_profile.log is written (logging on, or stack
@@ -881,6 +885,8 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
                 double(counters_now[20] - counters_last[20]) / seconds,
                 double(counters_now[19] - counters_last[19]) / seconds);
   // Work the game sends to the GPU, per presented frame. One screen is
+  RexSpecLoadReport(f);  // C7T (port 755, exception_handler_switch.cpp): the prefetch rules' guesses that fault
+  RexReadCensusDump(f);  // kanelynch-nx (2026-12-05): switch_read_fault_census (exception_handler_switch.cpp)
   // 1280x720 = 921,600 pixels.
   const auto delta = [&](unsigned id) { return double(counters_now[id] - counters_last[id]); };
   const double frames = delta(0);
@@ -890,10 +896,11 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
   const u64 audio_peak = g_counter_shards[0].c[23].exchange(0, std::memory_order_relaxed);  // a max: set 0's
   std::fprintf(f,
                "     audio: %.0f client blocks mixed, %.0f requests without data, "
+               "%.0f silent gaps inside sound in the game's own blocks (%.0f blocks, up to 256 ms each), "
                "%.0f/%.0f audout buffers with non-zero PCM, %.0f saturated samples (above 1.0 before clipping), "
                "%.0f non-finite, %.0f buffers with a peak of 0.98 or more, maximum peak %.3f | audout played %.0f samples (%.0f Hz), "
                "%.0f wakes with every buffer released | console in %s mode\n",
-               delta(24), delta(25), delta(26), delta(27), delta(21), delta(59), delta(22),
+               delta(24), delta(25), delta(34), delta(33), delta(26), delta(27), delta(21), delta(59), delta(22),
                double(audio_peak) / 10000.0, delta(57), delta(57) / seconds, delta(58),
                rex::ui::switch_saltynx::BaseMode(appletGetOperationMode() == AppletOperationMode_Console)
                    ? "docked"
@@ -976,6 +983,26 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
                  has_clkrst ? "" : " (clkrst not available)", cores,
                  (unsigned long long)cores_mask, double(degrees_soc), double(degrees_board),
                  has_ts ? "" : " (ts not available)");
+    // Theft4-NX (C2, EN1; t4_battery_diag): the battery's raw charge (thousandths of a percent: the drain over a 10 s
+    // block is the power proxy the A/B of frame_cap needs), the charger and whether its power is enough. psm's
+    // per-firmware fields struct (voltage, current) is left out: its layout changed in 17.0.0.
+    if (g_battery_diag.load(std::memory_order_relaxed)) {
+      static bool psm_started = false, has_psm = false;
+      if (!psm_started) {
+        psm_started = true;
+        has_psm = R_SUCCEEDED(psmInitialize());
+      }
+      double raw = -1.0;
+      PsmChargerType charger = PsmChargerType_Unconnected;
+      bool enough = false;
+      if (has_psm) {
+        if (R_FAILED(psmGetRawBatteryChargePercentage(&raw))) raw = -1.0;
+        psmGetChargerType(&charger);
+        psmIsEnoughPowerSupplied(&enough);
+      }
+      std::fprintf(f, "     battery: %.3f %% (raw), charger %d (0 none), enough power %s%s\n", raw, int(charger),
+                   enough ? "yes" : "no", has_psm ? "" : " (psm not available)");
+    }
     // banjo-nx (2026-10-27): the system core (4-core mode, threading_switch.h): how much of it nobody used over the
     // interval (sampled by the audio output thread, which runs there), and the mode.
     const int system_core = RexSwitchSystemCore();
@@ -1458,9 +1485,17 @@ void ProfilerMain(void*) {
     if (value == "true" || value == "1") sample_stacks = true;
   }
   g_stacks_active.store(sample_stacks, std::memory_order_relaxed);  // asura-nx (RexSwitchPerfStacksActive)
+  {  // Theft4-NX (C2, EN1): the battery line (the title's cvar t4_battery_diag)
+    const std::string value = rex::cvar::GetFlagByName("t4_battery_diag");
+    g_battery_diag.store(value == "true" || value == "1", std::memory_order_relaxed);
+  }
   {  // ssasr-nx (2026-11-27, loads batch M1): the address census (the title's cvar switch_profile_addresses)
     const std::string value = rex::cvar::GetFlagByName("switch_profile_addresses");
     g_addr_census = sample_stacks && (value == "true" || value == "1");
+  }
+  {  // kanelynch-nx (2026-12-05): the emulated-read census (the title's cvar switch_read_fault_census)
+    const std::string value = rex::cvar::GetFlagByName("switch_read_fault_census");
+    if (value == "true" || value == "1") g_rex_read_census = 1;
   }
   // blur-nx (2026-11-16, the 15 ms batch): the interval between two stack samples, from the title's cvar
   // switch_profile_stacks_ms (1 when it has none). Each sample pauses one game thread (svcSetThreadActivity), reads its
@@ -2182,6 +2217,12 @@ void RexSwitchPerfAdd(unsigned id, u64 value) {
   if (id < kCounterCount && g_perf_add_on.load(std::memory_order_relaxed)) {
     CounterOf(id).fetch_add(value, std::memory_order_relaxed);
   }
+}
+
+// Port 542: whether RexSwitchPerfAdd counts (a report reads the counters). The audio gap counter scans mixed frames
+// only while this is true.
+bool RexSwitchPerfAddOn(void) {
+  return g_perf_add_on.load(std::memory_order_relaxed);
 }
 
 /* max counter (23 = audio mix peak in ten-thousandths; the report resets it to 0). */

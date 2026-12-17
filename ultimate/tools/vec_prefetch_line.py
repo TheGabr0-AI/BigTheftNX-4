@@ -2,7 +2,7 @@
 """blur-nx (2026-11-11, docs/vector-store-ideas.md VS-08; the user: "do all the exact ones"): a guest dcbt / dcbtst
 prefetches the whole 128-byte guest line.
 The Xenon's cache line is 128 bytes, the A57's 64. The generator's REX_PREFETCH(x, write) is one host prefetch of
-address x: half of the line the guest asked for. Blur's audio kernels (sub_822EA500, sub_822EA3C0, ...) issue eight
+address x: half of the line the guest asked for. Blur's audio kernels (sub_822B10E8, sub_822B0FA8, ...) issue eight
 dcbt per 1 KB source, one per 128 bytes, so half of each source went unprefetched. This pass defines REX_PREFETCH
 ahead of the generator's (which is #ifndef-guarded) as two host prefetches, of the 128-byte line holding x (x & ~127,
 the line the Xenon would fetch) and of its second half. A prefetch is a hint: it cannot fault and changes no state, so

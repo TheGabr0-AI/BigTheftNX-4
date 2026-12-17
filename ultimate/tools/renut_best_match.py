@@ -2,7 +2,7 @@
 """pokersmash-nx (2026-11-24): the best matches in this game for given functions of another tree, by
 tools/renut_sigmatch.py's field signature, within an address range (the Direct3D library's by default).
 
-  python -I tools/renut_best_match.py --ref D:/renut-ultimate/base/app/generated --lo 82160000 --hi 82240000 sub_824EFBC8 [...]
+  python -I tools/renut_best_match.py --ref D:/renut-ultimate/base/app/generated --lo 821839B8 --hi 822FC2B0 sub_8253AAB8 [...]
 
 Poker Smash (2026-11-24): its Renut hooks placed by signature against Katamari's functions took a score of 0.75 or
 more, 0.05 ahead of the next (22 of them; its notes); this lists a function's best few by hand.

@@ -243,27 +243,33 @@ namespace
                 out += line;
             }
 
-            // theft4-nx (U45, the user: the owner of a lock waited on for over a second): an Event inside a guest
-            // RTL_CRITICAL_SECTION (the waits of RtlEnterCriticalSection's slow path): its words and its owner by name.
-            if (w.object_host != nullptr && w.object_type == 2 /* Event */)
+            // Port 592 (Theft4-NX U45): an event inside a guest RTL_CRITICAL_SECTION (RtlEnterCriticalSection's slow
+            // path waits on it): the section's words and its owner by name (a thread that has blocked once is known).
+            if (w.object_type == 2 /* Event */ && w.object_host != nullptr)
             {
-                int32_t lockCount = 0, recursion = 0;
-                uint32_t owner = 0;
-                wr::ReadCriticalSection(w.object_host, lockCount, recursion, owner);
-                char ownerName[64];
-                snprintf(ownerName, sizeof(ownerName), "unknown");
-                const uint32_t host = wr::HostThreadOfKthread(owner);
-                for (size_t t = 0; host != 0 && t < threadCount; t++)
+                const wr::CritSecView cs = wr::ReadCriticalSection(w.object_guest, w.object_host);
+                if (cs.read && cs.fits)
                 {
-                    if (g_captures[t].handle == host)
+                    char ownerName[64];
+                    snprintf(ownerName, sizeof(ownerName), "not known: it has not blocked since the watchdog started");
+                    const uint32_t host = wr::HostThreadOfKthread(cs.owner);
+                    for (size_t t = 0; host != 0 && t < threadCount; t++)
                     {
-                        snprintf(ownerName, sizeof(ownerName), "%.47s", g_captures[t].name);
-                        break;
+                        if (g_captures[t].handle == host)
+                        {
+                            snprintf(ownerName, sizeof(ownerName), "%.47s", g_captures[t].name);
+                            break;
+                        }
                     }
+                    snprintf(line, sizeof(line), "; at 0x%08x, a critical section: lock count %d, recursion %d, owner "
+                        "KTHREAD 0x%08x (%s)", w.object_guest, cs.lock_count, cs.recursion, cs.owner, ownerName);
+                    out += line;
                 }
-                snprintf(line, sizeof(line), "; at 0x%08x, as a critical section: lock count %d, recursion %d, owner KTHREAD "
-                    "0x%08x (%s)", w.object_guest, lockCount, recursion, owner, owner == 0 ? "none" : ownerName);
-                out += line;
+                else if (cs.read && cs.lock_count == -1 && cs.owner == 0)
+                {
+                    snprintf(line, sizeof(line), "; at 0x%08x, a critical section free now", w.object_guest);
+                    out += line;
+                }
             }
 
             const wr::SignalView s = wr::FindSignal(w.handle);

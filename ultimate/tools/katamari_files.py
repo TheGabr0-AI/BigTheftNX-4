@@ -6,7 +6,7 @@ The executable holds 31 category descriptors at 0x82AD5078 (20 bytes: name, reco
 record count, run-time state). A record is 16 bytes: archive name pointer (d02.dat ... d05.dat), flags in the top
 3 bits and the uncompressed size in the low 29, offset in the archive, stored size. Flag 0x40 = compressed (CPDB
 block, tools/cpdb.py; its header names the coding). The loader reads the alternate table when there is one
-(sub_824A6A20's callers), so both are listed.
+(sub_824FDAA0's callers), so both are listed.
 
 Each material of a model names its shader by a key (MT0_00000000_OP9_..._VFn1c0t0_00000000), and the model carries
 the compiled shader containers (Alchemy igVertexShaderInfo / igPixelShaderInfo, the 0x102A11xx containers that

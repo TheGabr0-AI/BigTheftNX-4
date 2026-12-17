@@ -85,7 +85,7 @@ VERIFY = {k: 'true' for k in (
 # generated original, then one in 64 ("[hot] DIFFERENCE" lines; the 10-s "[hot]" report counts the checks).
 VERIFY.update({'banjo_hot_guard_calls': '4000', 'banjo_hot_guard_period': '64',
                'katamari_hand_sphere_box': 'true',
-               # rc10: sub_82277E70's native checks itself (no guard can repeat it): every call here.
+               # rc10: sub_822DDFE8's native checks itself (no guard can repeat it): every call here.
                'katamari_hand_transform_chain_verify': 'true'})
 # 2026-11-02, the user's PGO build: "turn off all logging besides crash logging". The log off (no file is made:
 # sdk/src/core/logging.cpp; deko3d.log neither), the samplers, the stall watchdog and the renderer's diagnostics off

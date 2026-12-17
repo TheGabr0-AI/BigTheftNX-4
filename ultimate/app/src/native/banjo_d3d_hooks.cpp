@@ -7,11 +7,11 @@
 // These hooks provide both, exactly as nfsmw_nativo_ganchos.cpp did for NFSMW, at Banjo's addresses
 // (config/renut_gpu_funcs.toml, confirmed against the recompiled code):
 //
-//   D3DDevice_CreatePixelShader   0x826375D8  r3 = container (pFunction) -> r3 = object
-//   D3DDevice_CreateVertexShader  0x826377C0  r3 = container (pFunction) -> r3 = object
+//   D3DDevice_CreatePixelShader   0x82694EA8  r3 = container (pFunction) -> r3 = object
+//   D3DDevice_CreateVertexShader  0x82695090  r3 = container (pFunction) -> r3 = object
 //   D3DDevice_DrawVertices        0x821FB880  (dev, type, start, count)
-//   D3DDevice_DrawIndexedVertices 0x8263F358  (dev, type, base, start, count)
-//   D3DDevice_DrawVerticesUP      0x821FD698  (dev, type, count, data, stride)
+//   D3DDevice_DrawIndexedVertices 0x82527F88  (dev, type, base, start, count)
+//   D3DDevice_DrawVerticesUP      0x82294488  (dev, type, count, data, stride)
 //   D3DDevice_Swap                0x822554F8  game frame counter
 //
 // reNut's midasm hooks on the two constructors (shader_dump.cpp) live inside the __imp__ bodies and keep
@@ -162,18 +162,18 @@ void ComprobarDispositivo(const uint8_t* base, uint32_t dispositivo) {
 
 // ---- Shader constructors ------------------------------------------------------------------------------
 
-REX_EXTERN(__imp__sub_826375D8);
-REX_HOOK_RAW(sub_826375D8) {  // D3DDevice_CreatePixelShader
+REX_EXTERN(__imp__sub_82694EA8);
+REX_HOOK_RAW(sub_82694EA8) {  // D3DDevice_CreatePixelShader
   const auto* entrada = nativo::ganchos_detalle::IdentificarCreacion(base, ctx.r3.u32, false);
-  __imp__sub_826375D8(ctx, base);
+  __imp__sub_82694EA8(ctx, base);
   nativo::ganchos_detalle::RecordarCreacion(ctx.r3.u32, entrada, false);
   RecordarObjeto(ctx.r3.u32, false);
 }
 
-REX_EXTERN(__imp__sub_826377C0);
-REX_HOOK_RAW(sub_826377C0) {  // D3DDevice_CreateVertexShader
+REX_EXTERN(__imp__sub_82695090);
+REX_HOOK_RAW(sub_82695090) {  // D3DDevice_CreateVertexShader
   const auto* entrada = nativo::ganchos_detalle::IdentificarCreacion(base, ctx.r3.u32, true);
-  __imp__sub_826377C0(ctx, base);
+  __imp__sub_82695090(ctx, base);
   nativo::ganchos_detalle::RecordarCreacion(ctx.r3.u32, entrada, true);
   RecordarObjeto(ctx.r3.u32, true);
 }
@@ -189,20 +189,20 @@ REX_HOOK_RAW(sub_821FB880) {  // D3DDevice_DrawVertices(dev, type, start, count)
   nativo::TerminarDibujo();
 }
 
-REX_EXTERN(__imp__sub_8263F358);
-REX_HOOK_RAW(sub_8263F358) {  // D3DDevice_DrawIndexedVertices(dev, type, base, start, count)
+REX_EXTERN(__imp__sub_82527F88);
+REX_HOOK_RAW(sub_82527F88) {  // D3DDevice_DrawIndexedVertices(dev, type, base, start, count)
   ComprobarDispositivo(base, ctx.r3.u32);
   nativo::AnotarDibujo(nativo::FuncionDibujo::kIndexados, base, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
                        ctx.r6.u32, ctx.r7.u32);
-  __imp__sub_8263F358(ctx, base);
+  __imp__sub_82527F88(ctx, base);
   nativo::TerminarDibujo();
 }
 
-REX_EXTERN(__imp__sub_821FD698);
-REX_HOOK_RAW(sub_821FD698) {  // D3DDevice_DrawVerticesUP(dev, type, count, data, stride)
+REX_EXTERN(__imp__sub_82294488);
+REX_HOOK_RAW(sub_82294488) {  // D3DDevice_DrawVerticesUP(dev, type, count, data, stride)
   nativo::AnotarDibujo(nativo::FuncionDibujo::kVerticesUP, base, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
                        ctx.r6.u32, ctx.r7.u32);
-  __imp__sub_821FD698(ctx, base);
+  __imp__sub_82294488(ctx, base);
   nativo::TerminarDibujo();
 }
 

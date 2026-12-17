@@ -3,13 +3,13 @@
 
 A compressed file of d02.dat-d05.dat (flag 0x40 in its record of the executable's file tables, see
 docs/katamari-notes.md, "rc8") starts with a 16-byte header: "CPDB", the coding (byte 4; bytes 5-7 are 0), 0, the
-uncompressed size (big endian). The loader (sub_824A77D0) picks the decoder by the coding byte: 0 stored (the bytes
+uncompressed size (big endian). The loader (sub_824FE850) picks the decoder by the coding byte: 0 stored (the bytes
 after the header), 1 plain LZSS, 2 Huffman LZSS. The rest is a bit stream: 64-bit big-endian words, each read from
-its least significant bit (sub_824B3340):
+its least significant bit (sub_824EDE88):
 
-  plain LZSS (sub_824B35D8): repeated until the output is complete
+  plain LZSS (sub_824EE120): repeated until the output is complete
       1 bit flag; 0: an 8-bit literal; 1: a 4-bit length (+3) and a 12-bit distance, copied from distance bytes back
-  Huffman LZSS (sub_824B3500, sub_824B3688, sub_824B3458): blocks of
+  Huffman LZSS (sub_824EE048, sub_824EE1D0, sub_824EDFA0): blocks of
       16-bit entry count; a Huffman tree written depth first (1 = node: the subtree taken on a 1 bit first, then the
       one taken on a 0 bit; 0 = leaf with a 9-bit symbol); then entries: a symbol (walking the tree one bit at a time),
       and after a symbol of 256 or more a 12-bit distance (an entry of its own). Symbol < 256: a literal; otherwise a
@@ -23,7 +23,7 @@ import sys
 
 
 class Bits:
-    """sub_824B3340: 64-bit big-endian words, each consumed from its least significant bit; a field is the next n
+    """sub_824EDE88: 64-bit big-endian words, each consumed from its least significant bit; a field is the next n
     bits, its first bit the field's bit 0 (a field crossing two words takes the rest of the old word as its low bits)."""
 
     def __init__(self, data, pos=0):

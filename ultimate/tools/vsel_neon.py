@@ -3,7 +3,7 @@
 
 The generator writes VMX vsel (vD = (vA & ~vC) | (vB & vC)) through simde's SSE2 forms:
     simde_mm_or_si128(simde_mm_andnot_si128(C, A), simde_mm_and_si128(C, B))
-which GCC fuses into one BSL only some of the time (2 of 6 in sub_829A6DE8, a culling routine of 1.5 % of the console
+which GCC fuses into one BSL only some of the time (2 of 6 in sub_82A17AF8, a culling routine of 1.5 % of the console
 profile): the others are BIC, AND and ORR. REX_VSEL(C, A, B) is vbslq_u8(C, B, A) on AArch64 (each bit from B where C
 is set, from A where it is clear: the same bits) and the simde expression elsewhere. 2,717 sites in the generated code.
 Exact: a bitwise operation, the same result bit for bit. REX_VSEL_OFF (CMake BANJO_GEN_VSEL_NEON=OFF) keeps simde's.

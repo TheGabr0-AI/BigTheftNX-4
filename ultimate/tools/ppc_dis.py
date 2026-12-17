@@ -3,8 +3,8 @@
 PowerPC target, so llvm-mc cannot do it). Decoding is tools/ppc_mini.py's: the integer forms the analysis tools need;
 anything else shows as its family and raw word.
 
-  python tools/ppc_dis.py 0x823320D8 [count=32] [--image out/default_image.bin] [--base 0x82000000]
-  python tools/ppc_dis.py 0x823320C0-0x82332140
+  python tools/ppc_dis.py 0x823FDFC8 [count=32] [--image out/default_image.bin] [--base 0x82000000]
+  python tools/ppc_dis.py 0x823FDFB0-0x823FE030
 """
 import argparse
 import os

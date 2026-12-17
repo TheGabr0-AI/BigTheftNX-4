@@ -4,12 +4,15 @@
 # The project keeps banjo-nx's internal name "renut" (generated/renut_*.h, the renut / renut_recomp targets,
 # out/renut_image.bin) so the base's CMake, post-codegen passes and renderer glue work unchanged.
 
+# C6-TU8 pass 2 (2026-12-15): the EU base's lists remapped to the TU8 executable (maps/: map_functions.py + pattern
+# anchors, remap_addresses.py; unmapped entries dropped and listed in maps/). gta4_eu_base_gaps_bulk.toml is replaced by
+# the TU8 gap census (config/gta4_tu8_gaps.toml). register_diet.toml is left out: 97 of its keep-list functions have no
+# TU8 counterpart, and the diet is unsafe on a function its keep list protects.
 includes = [
 "config/renut_funcs.toml",
-"config/gta4_eu_base_gaps_bulk.toml",
+"config/gta4_tu8_gaps.toml",
 "config/renut_hooks.toml",
 "overrides.toml",
-"config/register_diet.toml",
 ]
 
 # The base's codegen keys that need no per-game audit (banjo-nx: they change how the C++ is written, not what the

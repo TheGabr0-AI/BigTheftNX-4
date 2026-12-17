@@ -11,7 +11,7 @@ one, so a stalled load shows on itself or on its first use). Needs the ELF of th
 
 Poker Smash's top 15 (its notes, "The hand track"): a first reading by the hottest spots alone called four of them
 flat that were half the XDK memcpy inlined; by every sample they were 38-85 % loads, and the memcpy native was the one
-rewrite the samples supported (sub_821E4C60 -52 % per unit of work in the next console run).
+rewrite the samples supported (sub_82242748 -52 % per unit of work in the next console run).
 
 renut-ultimate (the hardening on the way in): devkitA64's binutils from --binutils (the "aarch64-none-elf-" prefix),
 else $DEVKITPRO, else C:/devkitPro; an ELF with no function symbol, or binutils that do not run, say so.

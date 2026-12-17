@@ -147,7 +147,7 @@ const renut::mnk::BindInfo kBindInfo[kBindCount] = {
 };
 
 // -----------------------------------------------------------------------------
-// Xbox pad button bits, as the game's own button word uses them. sub_8236CB80
+// Xbox pad button bits, as the game's own button word uses them. sub_8242DBB8
 // takes XINPUT_GAMEPAD.wButtons verbatim and adds two synthetic bits for the
 // triggers past their threshold, so our word has to use the same layout.
 // -----------------------------------------------------------------------------
@@ -165,8 +165,8 @@ constexpr uint32_t kBtnA = 0x1000;
 constexpr uint32_t kBtnB = 0x2000;
 constexpr uint32_t kBtnX = 0x4000;
 constexpr uint32_t kBtnY = 0x8000;
-constexpr uint32_t kBtnLTrigger = 0x10000;  // synthetic, set by sub_8236CB80
-constexpr uint32_t kBtnRTrigger = 0x20000;  // synthetic, set by sub_8236CB80
+constexpr uint32_t kBtnLTrigger = 0x10000;  // synthetic, set by sub_8242DBB8
+constexpr uint32_t kBtnRTrigger = 0x20000;  // synthetic, set by sub_8242DBB8
 
 // Mouse pixels per frame that reach full stick tilt at 1.0x sensitivity.
 constexpr float kPixelsFullTilt = 25.0f;
@@ -522,7 +522,7 @@ inline void WrBEF32(uint8_t* base, uint32_t addr, float value) {
 }
 
 // -----------------------------------------------------------------------------
-// One frame of pad state, as sub_8236CB80 lays it out on the stack before
+// One frame of pad state, as sub_8242DBB8 lays it out on the stack before
 // handing it to sub_821CB628:
 //
 //   +0x00 u32   buttons pressed this frame (new & ~old)
@@ -748,13 +748,13 @@ const BindInfo* BindList(std::size_t& out_count) {
 }  // namespace renut::mnk
 
 // =============================================================================
-// Midasm hook: stand in for a pad when there isn't one (sub_8236C818, guest
-// 0x8236C884 -- right after the XInputGetState(0..3) scan finishes filling
+// Midasm hook: stand in for a pad when there isn't one (sub_8242D850, guest
+// 0x8242D8BC -- right after the XInputGetState(0..3) scan finishes filling
 // dword_82F9DFEC and before the disconnect sweep runs).
 //
 // Playing on keyboard alone with no pad plugged in otherwise leaves every slot
 // reading as empty and the game sits in its "reconnect controller" state.
-// dword_8212A96C is the per-slot mask table and holds {1, 2, 4, 8}.
+// dword_8215EAB4 is the per-slot mask table and holds {1, 2, 4, 8}.
 //
 // This only ever fills in for a *missing* pad: if the scan found any real one we
 // leave the mask exactly as it is. Presenting a second pad alongside a real one
@@ -780,12 +780,12 @@ void renutMnk_PadConnectMask() {
 }
 
 // =============================================================================
-// Midasm hook: make the per-pad poll succeed (sub_8236C818, guest 0x8236C8A4 --
+// Midasm hook: make the per-pad poll succeed (sub_8242D850, guest 0x8242D8DC --
 // on the `cmplwi r3, 0` that tests the XInputGetState result).
 //
 // r29 points at the pad object, whose first word is its user index; r1+0x50 is
 // the XINPUT_STATE the call filled in. When our slot has no physical pad the
-// call returns ERROR_DEVICE_NOT_CONNECTED and sub_8236CB80 is skipped entirely,
+// call returns ERROR_DEVICE_NOT_CONNECTED and sub_8242DBB8 is skipped entirely,
 // so we hand it a zeroed but "successful" state and let the state builder run.
 // renutMnk_ApplyPadState then fills that empty frame in with the real
 // keyboard/mouse input.
@@ -810,7 +810,7 @@ void renutMnk_PadPollResult(PPCRegister& r1, PPCRegister& r3, PPCRegister& r29) 
 
 // =============================================================================
 // Midasm hook: write our movement into the frame the game is about to commit
-// (sub_8236CB80, guest 0x8236CD04 -- on the `bl sub_821CB628` handoff).
+// (sub_8242DBB8, guest 0x8236CD04 -- on the `bl sub_821CB628` handoff).
 //
 // r3 = pad state object (padObject + 0x34), r4 = the 0x28-byte frame block.
 //

@@ -5,18 +5,18 @@
  *
  * Every field and rule here comes from the game's statically linked
  * libraries (addresses in the N&B database):
- * - The fetch constant: D3D::SetTextureHeader (0x8225C878) writes the data
- *   fields, D3DDevice_SetTexture (0x821FE558) merges them with the sampler
+ * - The fetch constant: D3D::SetTextureHeader (0x822D5738) writes the data
+ *   fields, D3DDevice_SetTexture (0x822813F8) merges them with the sampler
  *   state the D3DDevice_SetSamplerState_* setters keep.
- * - Sizes: GetGpuTextureDimensions (0x8263DCA8); per-format bits per pixel
- *   (table 0x82005200) and block size (BlockSizeOfGpuFormat, 0x821D70A8);
- *   alignment (AlignTextureDimensions, 0x821D7140); total sizes
- *   (FindTextureSize, 0x82255DC0).
+ * - Sizes: GetGpuTextureDimensions (0x82683108); per-format bits per pixel
+ *   (table 0x82005200) and block size (BlockSizeOfGpuFormat, 0x822039A0);
+ *   alignment (AlignTextureDimensions, 0x82203A38); total sizes
+ *   (FindTextureSize, 0x82208490).
  * - Level placement: the subresource layout D3D and XGGetTextureLayout use
- *   (0x8263DFA0) and the packed mip tail (GetMipTailLevelOffsetCoords,
+ *   (0x825268A8) and the packed mip tail (GetMipTailLevelOffsetCoords,
  *   0x8263DD48).
- * - Tiling: XGRAPHICS::UntileSurface (0x827E4CE8) and
- *   XGAddress3DTiledOffset (0x827E7F68).
+ * - Tiling: XGRAPHICS::UntileSurface (0x828573B0) and
+ *   XGAddress3DTiledOffset (0x8285A8A0).
  */
 #pragma once
 

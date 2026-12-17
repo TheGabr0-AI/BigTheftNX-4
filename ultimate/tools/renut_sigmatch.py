@@ -11,7 +11,7 @@ scheduling:
 Similarity is the weighted Jaccard index of the multisets (0..1), with the imports counted three times.
 
   python tools/renut_sigmatch.py --nb <banjo-nx app/generated> --game app/generated --hooks app/src/renut_engine/gpu/d3d/hooks
-         [--top 3] [--out out/renut_map/sigmatch.txt] [--lo 0x82400000 --hi 0x82600000]
+         [--top 3] [--out out/renut_map/sigmatch.txt] [--lo 0x8246ED38 --hi 0x826295C0]
 
 Output: one line per hook: Renut's name, N&B's address, the best matches in this game with their scores.
 """

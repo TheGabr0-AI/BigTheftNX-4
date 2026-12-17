@@ -6,7 +6,7 @@ past its table. Prints the function, the label and the guest address of the func
 
   python -I tools/undeclared_labels.py [app/generated]
 
-Poker Smash's first PC build (2026-11-25): a byte table read past its 16 entries (sub_824C4A80) and three MSVC unwind
+Poker Smash's first PC build (2026-11-25): a byte table read past its 16 entries (sub_82610678) and three MSVC unwind
 funclets decoded past their _CxxThrowException call (a [[switch_tables]] entry and three function ends fixed them);
 this lists them all at once instead of one compile error per build.
 

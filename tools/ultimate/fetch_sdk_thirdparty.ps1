@@ -48,6 +48,12 @@ $FF = Join-Path $PSScriptRoot "ffmpeg"
 Copy-Item (Join-Path $FF "config.h") (Join-Path $Dest "FFmpeg\config.h") -Force
 Copy-Item (Join-Path $FF "libavutil\avconfig.h") (Join-Path $Dest "FFmpeg\libavutil\avconfig.h") -Force
 Copy-Item (Join-Path $FF "libavutil\ffversion.h") (Join-Path $Dest "FFmpeg\libavutil\ffversion.h") -Force
+# Theft4-NX (A3 LZ3, docs/A3_PERF_PLAN.md section 8): libmspack's LZX decoder with the flag for the XDK's chunked LZX (no
+# pad byte after an odd UNCOMPRESSED block; set by rex::lzx::PersistentDecoder, GTA IV's streamed resources). Without it
+# 6 of the game's streams fail to decode and the game freezes (Alderney's map). LGPL-2.1, as the files say.
+$MS = Join-Path $PSScriptRoot "libmspack"
+Copy-Item (Join-Path $MS "lzx.h") (Join-Path $Dest "libmspack\cabextract\mspack\lzx.h") -Force
+Copy-Item (Join-Path $MS "lzxd.c") (Join-Path $Dest "libmspack\cabextract\mspack\lzxd.c") -Force
 # The DXC binaries Renut's shader translator links and runs: the base's app/thirdparty/reblue-XenosRecomp/thirdparty/
 # dxc-bin holds only the headers (its .gitignore keeps bin/ and lib/ out, as sa2-nx's did). The working renderer's
 # build took them from this repository's tools/XenosRecomp/thirdparty/dxc-bin submodule (the same dxcapi.h).

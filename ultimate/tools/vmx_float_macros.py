@@ -18,7 +18,7 @@ mantissa reduced to [sqrt(0.5), sqrt(2)): ~1.2e-7 absolute, exact at powers of t
 the flush mode, as the 360's VMX does) -inf, negatives NaN, +inf +inf, NaN kept).
 
 The port computes the estimates exactly (`fsqrt` + `fdiv`, neither pipelined on the Cortex-A57; 32 of WaterThread's
-207 samples in sub_8286C230) and the multiply-add with two roundings (`fmul` + `fadd`; -ffp-contract=off). The 360's
+207 samples in sub_828DB150) and the multiply-add with two roundings (`fmul` + `fadd`; -ffp-contract=off). The 360's
 vrsqrtefp / vrefp are estimates themselves and its vmaddfp rounds once, so the faster forms are not further from the
 console than today's, but they are not today's results:
   - REX_VMX_FAST_ESTIMATES (CMake SASRT_VMX_FAST_ESTIMATES, ON since 2026-11-11, the user's call): `frsqrte` /

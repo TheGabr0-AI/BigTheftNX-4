@@ -2,7 +2,7 @@
 """pgr3-nx scratch: unhooked functions inside the Direct3D library's address range that code outside the range calls
 (directly), with the number of outside callers, plus the unhooked functions they reach inside the range.
 
-  python -I out/d3d_entries.py app/generated out/bound_hooks.txt 823C0000 823E4000
+  python -I out/d3d_entries.py app/generated out/bound_hooks.txt 823CCB58 8244C578
 """
 import glob
 import os

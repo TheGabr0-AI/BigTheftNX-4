@@ -67,6 +67,10 @@ foreach ($native in "biquad", "reverb", "limiter") {
 # app/generated/hot/n_8290CEA8.h and n_8294E390.h just generated (cpu/hot/gta4_gjk_native.h).
 & $env:THEFT4_PYTHON -I (Join-Path $PSScriptRoot "gen_gjk_native.py")
 if ($LASTEXITCODE -ne 0) { throw "gen_gjk_native.py failed" }
+# Theft4-NX (A3 HP1, docs/A3_PERF_PLAN.md): the streaming heap's three literals in sub_8218C088 through
+# app/src/cpu/gta4_stream_heap.h (t4_stream_heap_extra_mb; 0 = the game's values).
+& $env:THEFT4_PYTHON -I (Join-Path $PSScriptRoot "gen_stream_heap.py")
+if ($LASTEXITCODE -ne 0) { throw "gen_stream_heap.py failed" }
 
 & $env:THEFT4_PYTHON (Join-Path $PSScriptRoot "generation_manifest.py") --ultimate $Ult --logs $Logs --out $Manifest
 if ($LASTEXITCODE -ne 0) { throw "generation_manifest.py failed" }

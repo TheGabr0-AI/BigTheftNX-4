@@ -172,11 +172,11 @@ std::vector<Option> Make() {
                {}});
   o.push_back(Header("Audio"));
   o.push_back({"gta4_hand_biquad", "Audio", "Native filter (biquad)", OnOff(), 0, true,
-               "The mixer's filter 828C2D28 as an exact native (MAX-B: no measured change).", {}});
+               "The mixer's filter 829321A0 as an exact native (MAX-B: no measured change).", {}});
   o.push_back({"gta4_hand_reverb", "Audio", "Native reverb", OnOff(), 0, true,
-               "The mixer's reverb 828C6740 as an exact native (MAX-A: 15.7 -> 12.7 % of a core).", {}});
+               "The mixer's reverb 82935BD0 as an exact native (MAX-A: 15.7 -> 12.7 % of a core).", {}});
   o.push_back({"gta4_hand_limiter", "Audio", "Native limiter", OnOff(), 0, true,
-               "The mixer's limiter 828C5A58 as an exact native (MAX-A: 12.5 -> 2.5 % of a core).", {}});
+               "The mixer's limiter 82934F00 as an exact native (MAX-A: 12.5 -> 2.5 % of a core).", {}});
   // U22 (Chansey's go-ahead for audio that is not bit-exact): live keys, all on in the AudioNX preset (index 5).
   // U23: on by default (gta4_switch_defaults.toml; U22 console: mixer 4.43 -> 3.38 ms a block, 100 % delivered, no
   // difference heard): the default choice is the on value, so every preset has them unless it says Off.
@@ -192,13 +192,13 @@ std::vector<Option> Make() {
                "The filters and the waveshaper skip a silent row whose states are under -120 dB.",
                {nullptr, nullptr, nullptr, nullptr, nullptr, "true"}});
   o.push_back({"gta4_anx_mc_filter", "Audio, inexact (U22)", "Multichannel filter, NEON", OffOn(), 1, false,
-               "The filter 828C7848 natively, four channels a vector (U20 street: 5.9 % of the mixer).",
+               "The filter 82936CE0 natively, four channels a vector (U20 street: 5.9 % of the mixer).",
                {nullptr, nullptr, nullptr, nullptr, nullptr, "true"}});
   o.push_back({"gta4_anx_shaper", "Audio, inexact (U22)", "Waveshaper, native", OffOn(), 1, false,
-               "The waveshaper 828C3AA0's table form natively (2.2 % of the mixer).",
+               "The waveshaper 82932F20's table form natively (2.2 % of the mixer).",
                {nullptr, nullptr, nullptr, nullptr, nullptr, "true"}});
   o.push_back({"gta4_anx_resampler", "Audio, inexact (U22)", "Resampler, NEON", OffOn(), 1, false,
-               "XAudio's 16-bit resampler 82188C28 natively, four lanes a vector (8.9 % of the mixer with its caller).",
+               "XAudio's 16-bit resampler 821B0310 natively, four lanes a vector (8.9 % of the mixer with its caller).",
                {nullptr, nullptr, nullptr, nullptr, nullptr, "true"}});
   o.push_back({"gta4_anx_reverb_idle", "Audio, inexact (U22)", "Reverb: idle when silent",
                {{"Off", "0"}, {"16 frames", "16"}, {"64 frames", "64"}}, 1, false,
@@ -206,7 +206,7 @@ std::vector<Option> Make() {
                {nullptr, nullptr, nullptr, nullptr, nullptr, "16"}});
   // U23: exact (host test: bit for bit with the listing's order), on by default; U22audio (9) turns it off.
   o.push_back({"gta4_anx_voice_filter", "Audio, inexact (U22)", "Voice filter, NEON pipeline (U23)", OffOn(), 1, false,
-               "The voice filter 828C2D28 (16 % of the mixer in U18): its four biquad stages as a NEON pipeline.",
+               "The voice filter 829321A0 (16 % of the mixer in U18): its four biquad stages as a NEON pipeline.",
                {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "false"}});
   // U24: not bit-exact (host test: a sample within 9.5e-6 of the listing's order, 0.31 of a 16-bit step). U25: on by
   // default (U24 console, two pairs: mixer 3.07/3.08 -> 3.00/3.02 ms a block, audio 100 %, nothing heard); U24base (12)
@@ -579,16 +579,38 @@ const std::vector<Option>& Options() {
   return kOptions;
 }
 
-int ApplyPresetLive(int preset) {
+int ApplyPresetLive(int preset, bool toml_wins) {
   // U33: the stack sampler's value at the first preset (the toml's). U32's PROFILE run had it on in the toml and every
   // U25audio segment set it back to the option's default, off (rex_profile.log "Stack sampling: disabled", no sample).
-  static const std::string toml_stacks = rex::cvar::GetFlagByName("switch_profile_stacks");
+  // BigTheftNX-4 (C4): the same for every option. A4's 6-GPUPROF set renut_gpu_profile = 10 and the startup preset U52b
+  // (which does not name it) put it back to the option's default, 0: no "GPU profile" line in the whole session. A key
+  // the preset does not set keeps the toml's value (read once, at the first preset), not the option's default.
+  static const std::vector<std::string> toml_values = [] {
+    std::vector<std::string> v;
+    for (const Option& o : Options()) v.push_back(*o.key ? rex::cvar::GetFlagByName(o.key) : std::string());
+    return v;
+  }();
+  // C5: the keys the toml file itself wrote (read at the first call, before any preset has set a key at run time).
+  static const std::vector<bool> in_toml = [] {
+    std::vector<bool> v;
+    for (const Option& o : Options())
+      v.push_back(*o.key && rex::cvar::GetFlagSource(o.key) == rex::cvar::Source::kConfig);
+    return v;
+  }();
+  static bool logged_toml_wins = false;
+  std::string kept;
   int set = 0;
+  size_t index = size_t(-1);
   for (const Option& o : Options()) {
+    ++index;
     if (!*o.key || o.choices.empty()) continue;
     if (std::string_view(o.key) == "t4_bench_sampler") continue;  // the measurement's own switch: the toml's
     const char* raw = preset >= 0 && preset < kPresetCount ? o.preset[preset] : nullptr;
-    if (!raw && std::string_view(o.key) == "switch_profile_stacks" && !toml_stacks.empty()) raw = toml_stacks.c_str();
+    if (toml_wins && in_toml[index] && raw && toml_values[index] != raw) {
+      kept += fmt::format("{}{}={} (preset {})", kept.empty() ? "" : " ", o.key, toml_values[index], raw);
+      raw = toml_values[index].c_str();
+    }
+    if (!raw && !toml_values[index].empty()) raw = toml_values[index].c_str();
     if (o.restart) {
       // U29: U28's U28resolve changed banjo_renut_resolve_skip, latched at start: it never applied, silently.
       if (raw && rex::cvar::GetFlagByName(o.key) != raw)
@@ -599,6 +621,10 @@ int ApplyPresetLive(int preset) {
     }
     if (!raw) raw = o.choices[size_t(o.default_choice)].raw;
     set += rex::cvar::SetFlagByName(o.key, raw) ? 1 : 0;
+  }
+  if (!kept.empty() && !logged_toml_wins) {
+    logged_toml_wins = true;
+    REXLOG_INFO("[bench] C5: keys written in the toml kept over preset {}: {}", PresetName(preset), kept);
   }
   theft4::threads::ApplyLayout();
   return set;

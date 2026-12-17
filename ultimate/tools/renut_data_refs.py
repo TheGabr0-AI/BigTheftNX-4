@@ -3,7 +3,7 @@
 Katamari's, through the functions already paired (out/renut_map/pairs_*.txt): each function's data references
 (`lis rX,hi` then `addi / lwz / lfs / stw ... lo(rX)`) in order, N&B's beside this game's.
 
-  python tools/renut_data_refs.py --nb <banjo-nx app/generated> --game <tree> --want 0x82DA3478,0x82161B30 [--pairs ...]
+  python tools/renut_data_refs.py --nb <banjo-nx app/generated> --game <tree> --want 0x82DA3478,0x821854E8 [--pairs ...]
 """
 import argparse
 import os

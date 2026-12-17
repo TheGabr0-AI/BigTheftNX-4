@@ -288,7 +288,11 @@ add_subdirectory(src/audio)
 add_subdirectory(src/graphics)
 add_subdirectory(src/system)
 add_subdirectory(src/kernel)
-if(NOT REXGLUE_PLATFORM_SWITCH)
+# Theft4-NX C7T: a PC build of an app whose generated code is made elsewhere (tools\ultimate\regenerate_tu8.ps1, with the
+# pinned generator codegen-pinned-1203): no generator here, so the build neither rebuilds it nor runs it again over
+# app/generated (the app's codegen step exists only with rex::rexglue). The census PC build uses it.
+option(REXGLUE_NO_HOST_TOOLS "PC: no code generator in this build; the app's generated code is compiled as it is" OFF)
+if(NOT REXGLUE_PLATFORM_SWITCH AND NOT REXGLUE_NO_HOST_TOOLS)
     # Host tools. Code generation runs on the PC; a Switch build compiles its
     # output.
     add_subdirectory(src/codegen)

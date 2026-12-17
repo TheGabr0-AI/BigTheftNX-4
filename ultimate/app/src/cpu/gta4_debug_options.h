@@ -142,7 +142,8 @@ std::string DescribeOptions();
 
 // theft4-nx (U21): a preset's LIVE keys (-1: their defaults) set in the running game and the thread layout applied,
 // without the menu (t4_preset, t4_bench_plan). Restart (*) keys are left alone: they are the toml's. Returns the keys
-// set.
-int ApplyPresetLive(int preset);
+// set. C5: toml_wins (the startup preset, and its return after a bench plan): a key written in the toml file keeps the
+// toml's value over the preset's (logged once); bench plan steps pass false and set the whole preset.
+int ApplyPresetLive(int preset, bool toml_wins = false);
 
 }  // namespace theft4::debug

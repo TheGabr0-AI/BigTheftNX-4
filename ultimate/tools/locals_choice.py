@@ -22,12 +22,12 @@ instruction counts twice: cost = sum(weight * (1 + is_mem)). What is "in a loop"
           (`adr` + `add ..., sxtb/sxth #2` + `br`) are read from the function's .rodata.<symbol> section.
   ranges  the range [target, branch] of every backward branch without a relocation (b, b.cond, cbz/cbnz,
           tbz/tbnz). Simpler, and wrong where GCC puts an exit path after the function's `ret` and jumps back
-          from it (sub_82C37078 and sub_821E0090 of 2026-10-16: 30-70 exit instructions counted as loop, which made
+          from it (sub_82C37078 and sub_8223CC38 of 2026-10-16: 30-70 exit instructions counted as loop, which made
           them false losers). Reported next to the cfg numbers for comparison.
 A `.cold` part is added to its function (its own loops weighted the same way). Code that can only run after a call
 of the trap helper ppc_trap ([[gnu::cold]]; a guest tw/td assert that logs and continues) is left out of the costs:
 GCC often copies the rest of the function into the trap path, and that copy differs between the forms for no
-run-time effect (sub_824FFFD8: 154 vs 85 instructions, the extra ones mostly such a copy). Static counts: they say
+run-time effect (sub_82531A08: 154 vs 85 instructions, the extra ones mostly such a copy). Static counts: they say
 what the compiler made of the function, not how often it runs.
 
 Only the functions the tools changed are judged: those whose generated text has REX_LOOP_LOCAL( (loop_locals.py;

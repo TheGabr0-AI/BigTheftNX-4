@@ -4,7 +4,7 @@
 // The vertex shader microcode reaches the ring already patched by D3D: reordered fetches, swizzles from
 // the vertex declaration, and outputs the pixel shader does not read nulled out (measured on PC). Looking
 // it up in the library by content is not reliable. The exact identity is on the game thread:
-//   - The shader constructors (sub_82580B80 PS, sub_82580F4C VS) receive the original container and
+//   - The shader constructors (sub_825BD1E8 PS, sub_825BD5B4 VS) receive the original container and
 //     return the object: object -> container.
 //   - Each D3D Draw* reads the bound VS and PS from the device and leaves a record in a queue. The ring
 //     sink pairs each draw with its record, in the same order, checking primitive type and count.
@@ -52,7 +52,7 @@ struct InstantaneaEspejo {
   uint32_t fetch[192] = {};                     // 0x4800.. (+0x480 of the device)
   uint32_t constantes[2048] = {};               // 0x4000.. VS (+0x780) y 0x4400.. PS (+0x1780)
 };
-// From the register dump hook (82587AD4): which registers of which group, and where their mirror is.
+// From the register dump hook (825C4AD4): which registers of which group, and where their mirror is.
 void AprenderGrupoEspejo(uint32_t registro_base, uint64_t mascara, uint32_t desplazamiento);
 // Ring thread only. false if the snapshot has already been reused for another draw.
 bool LeerInstantanea(uint64_t secuencia, InstantaneaEspejo& salida);
@@ -176,7 +176,7 @@ struct DetalleVegetacion {
 // Draw* does not exist for the ring.
 uint16_t DecidirVegetacion(FuncionDibujo funcion, uint8_t* base, uint32_t dispositivo, uint32_t r5, uint32_t r6,
                            uint32_t r7, bool& saltar);
-// Game thread: IDirect3DQuery9::Issue (8257385C), before the original (query and flags: 2 BEGIN, 1 END).
+// Game thread: IDirect3DQuery9::Issue (825AEF1C), before the original (query and flags: 2 BEGIN, 1 END).
 void AnotarConsultaD3D(const uint8_t* base, uint32_t consulta, uint32_t banderas);
 // Ring thread (UsarRegistroDeDibujo): the record's flags if the draw uses its shaders; otherwise 0.
 uint16_t IdentidadParaVegetacion(uint16_t banderas, bool con_sus_shaders);

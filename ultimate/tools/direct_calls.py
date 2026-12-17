@@ -38,7 +38,7 @@ SOURCES = [os.path.join(APP, 'src'), os.path.join(SDK, 'src'), os.path.join(SDK,
 
 # In C/C++ files only the code counts (from peggle2-nx, 2026-10-15; futari-nx found it first). Comments name addresses
 # for the reader, and a native calls the original through __imp__sub_X: neither defines a hook. Before, 128 of the 592
-# "hooked" names came only from them, and 208 calls to 28 functions stayed weak (not inlinable; 124 to sub_823E4A38
+# "hooked" names came only from them, and 208 calls to 28 functions stayed weak (not inlinable; 124 to sub_8244CFB0
 # because of a comment in cvar_menu.cpp). The .txt files (localized.txt among them) are still read whole; the tomls and CMakeLists.txt
 # without their # comments (2026-10-19).
 CODE_SUFFIXES = ('.cpp', '.cc', '.c', '.h', '.hpp', '.inc')

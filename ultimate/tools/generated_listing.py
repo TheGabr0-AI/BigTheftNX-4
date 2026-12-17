@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pgr3-nx (its out/dis.py; renamed here: tools/dis.py shadowed the standard library's dis, which numpy imports): the PowerPC listing of generated functions (the comment lines), N instructions each.
 
-  python -I tools/generated_listing.py app/generated 60 823CA6E0 823D0D50
+  python -I tools/generated_listing.py app/generated 60 823D3628 8238E448
 """
 import glob
 import os

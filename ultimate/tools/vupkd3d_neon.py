@@ -7,7 +7,7 @@ The generator writes it lane by lane (sdk/src/codegen/builders/vector.cpp, "TODO
     vTemp.u32[0] = ctx.v62.u8[3] | 0x3F800000;   ... [1] = .u8[0], [2] = .u8[1], [3] = .u8[2]
     ctx.v8 = vTemp;
 which GCC builds in two general registers (bfxil / bfi) and moves to the vector unit: seven instructions and two
-GPR-to-SIMD transfers, in WaterThread's inner loop (sub_8286C230) on every iteration. The four lane lines become
+GPR-to-SIMD transfers, in WaterThread's inner loop (sub_828DB150) on every iteration. The four lane lines become
 REX_VUPKD3D_COLOR(vTemp, src): on AArch64 `tbx` over a vector of 1.0f (bytes 00 00 80 3F per lane) with the indices
 {3,-,-,-, 0,-,-,-, 1,-,-,-, 2,-,-,-}: each lane's low byte is the source byte, the other three keep 00 80 3F, which is
 `byte | 0x3F800000` exactly. Elsewhere, or with REX_VUPKD3D_LANES, the macro is the four lane lines. The line

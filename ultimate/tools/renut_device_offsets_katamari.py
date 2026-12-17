@@ -30,7 +30,7 @@ ZONES = [
     (23300, 23969, -1708),  # 23348 -> 21640, 23360 -> 21652, 23380 -> 21672 (the 41 -1 words), gamma 23952/6
     (23970, 24063, -1716),  # 23976 -> 22260, BehaviorFlags 23980 -> 22264
 ]
-EXPLICIT = {0x5E00: 0x5700}  # kDeviceAllocSize: Katamari allocates and clears 0x5700 (sub_824D0598 / sub_824D0240)
+EXPLICIT = {0x5E00: 0x5700}  # kDeviceAllocSize: Katamari allocates and clears 0x5700 (sub_8261C2F0 / sub_8261BF98)
 NOT_OFFSETS = {0x3FFF, 0x4000, 0x3C00, 0x2B00}  # masks, sizes, Renut's own struct split (d3d.h pad_2AA4)
 SKIP_FILES = {'banjo_renut_tuning.cpp', 'render/pipeline.cpp', 'render/surfaces.cpp'}
 SKIP_LINES = {('backend/queued.cpp', 52), ('d3d/hooks/resource.cpp', 101), ('d3d/hooks/resource.cpp', 339)}
@@ -39,9 +39,9 @@ SKIP_LINES = {('backend/queued.cpp', 52), ('d3d/hooks/resource.cpp', 101), ('d3d
 DATA = {
     0x82DA3478: 0x82AD93F8,  # the XDK build qword (0x0002000016004000 here)
     0x820007F8: 0x82000750,  # VdGlobalDevice's import record (both resolve to the same kernel variable)
-    0x82161B30: 0x820FC1F8,  # D3DCAPS9, GetDeviceCaps sub_824E6410 copies 304 bytes
+    0x821854E8: 0x820FC1F8,  # D3DCAPS9, GetDeviceCaps sub_82517778 copies 304 bytes
     0x82001744: 0x820FAEB4,  # the full viewport constant (EndTiling, the viewport setter)
-    0x82DA3778: 0x8315DFE0,  # XPhysicalAlloc's no-large-pages flag (XPhysicalAlloc 0x824C1C30)
+    0x82DA3778: 0x8315DFE0,  # XPhysicalAlloc's no-large-pages flag (XPhysicalAlloc 0x825497D8)
     0x82005200: 0x820FA9D0,  # the format table (seven D3D functions)
     0x82E108A0: 0x8315E830,  # the HiZ owner (CreateSurface, D3DResource_Destroy)
     0x82D8A948: 0x82AD8E48,  # the render state table (tools/renut_state_tables.py)

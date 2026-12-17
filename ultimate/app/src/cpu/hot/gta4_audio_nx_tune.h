@@ -38,7 +38,7 @@ enum Counter : uint32_t {
   kShCalls, kShRows, kShSilent,
   kRvCalls, kRvSkip,
   kRsCalls, kRsSamples,
-  kSlotsNative, kSlotsDeclined, kSlotsMismatch, kSlotsNoise,  // U25: sub_82896E28's native (gta4_rage_natives.h)
+  kSlotsNative, kSlotsDeclined, kSlotsMismatch, kSlotsNoise,  // U25: sub_82905A20's native (gta4_rage_natives.h)
   kCounters
 };
 extern std::atomic<uint64_t> g_count[kCounters];

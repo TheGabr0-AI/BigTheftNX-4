@@ -38,7 +38,7 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENTRY_POINT = 0x826F46F0  # banjo-nx: the image's PE header (AddressOfEntryPoint 0x6F46F0 + base 0x82000000; title update 3, the base's 0x82718798)
+ENTRY_POINT = 0x8273FBC8  # banjo-nx: the image's PE header (AddressOfEntryPoint 0x6F46F0 + base 0x82000000; title update 3, the base's 0x82789450)
 
 
 def R(n):
@@ -160,7 +160,7 @@ ANY_GOTO = re.compile(r'\bgoto (loc_[0-9A-F]{8});')
 def resolve_stubs(lines):
     """The function's lines with every goto to a border stub of tools/loop_locals.py redirected to where the stub
     goes. A stub is a label whose lines up to the next label or guest instruction are only REX_LOOP_IN / REX_LOOP_OUT
-    copies and end in an unconditional goto (`loc_F0000001: REX_LOOP_IN(...); goto loc_8273FC34;`). parse_function maps
+    copies and end in an unconditional goto (`loc_F0000001: REX_LOOP_IN(...); goto loc_827B3C4C;`). parse_function maps
     a label to the next guest instruction, so a goto to such a stub was taken for an edge to whatever instruction
     follows the stubs (often the loop header's first instruction: a different place). Same number of lines, same
     instruction comments: the nodes and the statements stay aligned."""
@@ -396,7 +396,7 @@ NON_HOOK_LIST = os.path.normcase(os.path.join(ROOT, 'app', 'indirect_promotions.
 # non_volatile_as_local_keep; not a [functions] table: below), and in C++ comments, string literals and the natives' enum
 # names (kNative_<address>). The census (out/loads_plan.md, M3): 208 of the 790 functions the sources name were named
 # only so, every one with LiveOut ALL, 31.7 % of the main thread's samples in the console race loadsA (the natives of
-# sub_82468C28, 82469D78, 82456A70 and the copies of 824568C8, 8246AC00 first): their copies and natives wrote back
+# sub_824A0B10, 824A1D10, 8248E8F8 and the copies of 8248E750, 824A2B98 first): their copies and natives wrote back
 # every volatile register they touched at each return, and reloaded them after their own calls to do it. A mention in
 # C++ code (a hook, a host call of a guest function) still counts. SSASR_LIVE_OUT_NAMES_ALL=1: every mention, as before.
 NAMES_ALL = os.environ.get('SSASR_LIVE_OUT_NAMES_ALL', '0') == '1'
@@ -553,7 +553,7 @@ def address_taken(gen, image, starts, bodies):
             # this analysis reads there, and a target is taken anyway by the data word that makes it indirect. The hand
             # natives' *.draft.txt are the candidate lists the natives were written from (a native that exists is named
             # in hand.txt and in its header, both still read). In Blur they alone made 216 functions "taken", 133 of
-            # them in the console race (32.5 ms a frame of CPU, sub_822BEDD0 the first), so their copies wrote back
+            # them in the console race (32.5 ms a frame of CPU, sub_8230A818 the first), so their copies wrote back
             # every volatile register at a return. BLUR_LIVE_OUT_LISTS_NAMED=1: counted again.
             if os.environ.get('BLUR_LIVE_OUT_LISTS_NAMED', '0') != '1' and (
                     os.path.normcase(os.path.abspath(path)) == NON_HOOK_LIST or path.endswith('.draft.txt')):

@@ -27,6 +27,7 @@
 
 #include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/backend/gpu_profile.h"
+#include "renut_engine/gpu/backend/native_window.h"  // port 717: the window the keyboard pause quiesces
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/textures.h"
 #include "renut_engine/gpu/log.h"
@@ -63,6 +64,13 @@ REXCVAR_DEFINE_INT32(banjo_renut_diag_show_cycle_s, 20, "Banjo/Renut",
                      "Diagnostic: with a list in banjo_renut_diag_show_texture (\"HEADER@GAMMA,HEADER@GAMMA,...\"), "
                      "the seconds each entry, and the frame itself first, stays on screen: 1 to 3600")
     .range(1, 3600)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Theft4-NX (C2, DK1; docs/POST_BETA2_TECHNICAL_AUDIT.md section 24): see PresentLocked's [c2disp] line.
+REXCVAR_DEFINE_BOOL(t4_display_diag, false, "Theft4/C2",
+                    "C2 DK1: a [c2disp] line at each change of what the present scans out (output size, the frame's "
+                    "size and region, the letterbox viewport, whether it covers the output). With the existing 'Switch: "
+                    "now docked/handheld', 'Render resolution', 'HUD resolution' and swapchain lines. Logs only. Read "
+                    "at start")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // banjo-nx (2026-10-20): see GameGamma below.
@@ -107,6 +115,34 @@ REXCVAR_DEFINE_BOOL(vivapinata_present_lut_check, false, "Banjo/Diagnostics",
                     "(vivapinata_present_lut) is drawn again through the plain scan-out and the two compared byte for "
                     "byte; the log says how many pixels differ")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// pgr4-nx (2026-12-07, the user's 24 h emulation task: the render thread's wait at each present). With the frame's
+// submit made by the command stage, the swap chain's acquire (dkQueueAcquireImage, a queue operation) made the render
+// thread wait at every present until the stage had submitted the frame's kick lists (WaitStagedKicksLocked: a deko3d
+// queue is one thread's at a time): the render thread and the stage in step once a frame (the console's stage waits:
+// 1.7-2.5 s of every 10 s in the user's St Petersburg run of 12-06, 0.4-1.0 s in Tokyo, b20). The image is taken on the
+// CPU instead (dkSwapchainAcquireImage, its CPU
+// half: the swap chain's window, under its own mutex) and the queue's wait for it is put in by the thread that submits
+// the frame, right before its lists (Deko3DAcquireImageOnCpu): the same queue order, and the render thread goes on
+// into the next frame while the stage finishes this one. The wait for the stage's last present stays (the window
+// gives an image only once the last one is queued).
+REXCVAR_DEFINE_BOOL(renut_present_cpu_acquire, true, "Renut",
+                    "Renut's renderer (deko3d, the command stage's submit on): the present takes the swap chain's image "
+                    "on the CPU and the stage's submit puts the queue's wait for it before the frame's lists, instead of "
+                    "the render thread waiting for the stage to submit the frame's kick lists before a queue acquire. "
+                    "The same queue order. false: the queue acquire after the wait")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+// Port 717 (FNV-NX v1.1, its 6b932cf; New Vegas froze for good when the player's name was typed at Doc Mitchell's):
+// while the Switch system keyboard (swkbd, xam_ui_switch.cpp) has the display, nothing is presented. The stage's last
+// present is finished and the buffer dequeued ahead (banjo_async_present) goes back first; the guest's GPU work
+// keeps being submitted, only the swap chain is left alone until the applet closes. false: presents go on as before.
+REXCVAR_DEFINE_BOOL(renut_keyboard_pause_present, true, "Renut",
+                    "Switch, deko3d: no present while the system keyboard applet is shown (the guest's GPU work is "
+                    "still submitted); the last staged present is finished and the buffer dequeued ahead returned "
+                    "first. false: presents go on while the keyboard is up, as before (FNV-NX: a hard freeze)");
+#if defined(__SWITCH__) && defined(PLUME_DEKO3D)
+extern "C" void RexSwitchPerfPresentQuiesce(NWindow *nw);  // sdk/src/ui/switch_perf.cpp (port 145)
+#endif
 
 #if defined(PLUME_DEKO3D)
 // ssasr-nx (2026-12-01, the present work): banjo_renut_deko3d.cpp (Switch builds).
@@ -883,12 +919,35 @@ struct StagePresentArgs {
 void StagePresentCall(const void *a);
 uint64_t g_last_present_call = 0;
 bool g_present_staged = false;  // PresentLocked made the present a stage call (Video::Present: the fence is its)
+bool g_keyboard_presentation_paused = false;  // port 717: guarded by VideoState::mutex
+
+// pgr4-nx (2026-12-07, renut_present_cpu_acquire, A/B 488): the image taken on the CPU, its queue wait at the submit.
+bool PresentCpuAcquireOn() {
+#if defined(PLUME_DEKO3D)
+  static const bool on = REXCVAR_GET(renut_present_cpu_acquire);
+  return on && IsDeko3D() && banjo::renut_gpu::g_ab_off_plain != 488;
+#else
+  return false;
+#endif
+}
+// The present's waits before its acquire, and the acquire's own (Video::PresentWaitReport's 10 s line).
+std::atomic<uint64_t> g_present_waits_presents{0}, g_present_waits_cpu{0}, g_present_wait_last_us{0},
+    g_present_wait_kicks_us{0}, g_present_wait_acquire_us{0};
+uint64_t MicrosBetween(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {
+  return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(b - a).count());
+}
 
 // Records the back-buffer pass and presents. Caller holds s.mutex.
 void PresentLocked(VideoState &s, const PresentImage *image) {
   g_present_staged = false;
   // Logs, once, why the GPU stopped if an earlier submission faulted.
   ReportDeviceLost(s.device.get());
+  if (g_keyboard_presentation_paused) {
+    // Port 717: the keyboard applet has the display. The guest's work goes on; the swap chain is left alone.
+    if (s.list_open)
+      detail::SubmitAndAdvance(s, nullptr, nullptr);
+    return;
+  }
   PresentImage diag_image;
   if (image && DiagTextureImageLocked(diag_image))
     image = &diag_image;
@@ -906,14 +965,34 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
 
   plume::RenderCommandSemaphore *acquire = s.acquire_semaphores[s.frame].get();
   uint32_t image_index = 0;
-  // banjo-nx (2026-11-21, item 5): the stage's last present made first (the queue is one thread's at a time).
+  const bool cpu_acquire = PresentCpuAcquireOn();
+  const auto t0 = std::chrono::steady_clock::now();
+  // banjo-nx (2026-11-21, item 5): the stage's last present made first (the queue is one thread's at a time; and with
+  // renut_present_cpu_acquire, the window gives an image only once that one is queued).
   banjo::renut_gpu::record::WaitStageCall(g_last_present_call);
   g_last_present_call = 0;
+  const auto t1 = std::chrono::steady_clock::now();
+  // pgr4-nx (2026-12-05): and its kick submits (A/B 253: the queue is one thread's), before a queue acquire; none
+  // before one on the CPU (renut_present_cpu_acquire: the render thread leaves the queue alone).
+  if (!cpu_acquire)
+    detail::WaitStagedKicksLocked();
+  const auto t2 = std::chrono::steady_clock::now();
   auto acquire_image = [&] {
     render_thread::WaitScope wait;
+#if defined(PLUME_DEKO3D)
+    if (cpu_acquire)
+      return plume::Deko3DAcquireImageOnCpu(s.swap_chain.get(), acquire, &image_index);
+#endif
     return s.swap_chain->acquireTexture(acquire, &image_index);
   };
-  if (!acquire_image()) {
+  const bool acquired = acquire_image();
+  g_present_waits_presents.fetch_add(1, std::memory_order_relaxed);
+  if (cpu_acquire)
+    g_present_waits_cpu.fetch_add(1, std::memory_order_relaxed);
+  g_present_wait_last_us.fetch_add(MicrosBetween(t0, t1), std::memory_order_relaxed);
+  g_present_wait_kicks_us.fetch_add(MicrosBetween(t1, t2), std::memory_order_relaxed);
+  g_present_wait_acquire_us.fetch_add(MicrosBetween(t2, std::chrono::steady_clock::now()), std::memory_order_relaxed);
+  if (!acquired) {
     RebuildSwapChain(s);
     acquire = s.acquire_semaphores[s.frame].get();
     if (s.swap_framebuffers.empty() || !acquire_image()) {
@@ -956,6 +1035,26 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   cmd->setFramebuffer(back_fb);
   if (!covers)
     cmd->clearColor(0, plume::RenderColor(0.0f, 0.0f, 0.0f, 1.0f));
+  // Theft4-NX (C2, DK1; t4_display_diag): what the present scans out where, at each change (a dock or undock, a new
+  // frame size, the scan-out region). A band the present makes shows as covers = no with a viewport short of the output;
+  // a band inside the frame shows here as a covering viewport (look then at the frame's own render targets).
+  {
+    static const bool display_diag = REXCVAR_GET(t4_display_diag);
+    if (display_diag) [[unlikely]] {
+      static uint32_t last[7] = {};
+      const uint32_t now[7] = {out_w, out_h, scan_out ? image->width : 0u, scan_out ? image->height : 0u,
+                               scan_out ? image->source_width : 0u, scan_out ? image->source_height : 0u,
+                               uint32_t(covers) | uint32_t(computed) << 1 | uint32_t(scan_out) << 2};
+      if (std::memcmp(last, now, sizeof(now)) != 0) {
+        std::memcpy(last, now, sizeof(now));
+        RGPU_INFO("[c2disp] present: output {}x{}, frame {}x{} (region {}x{}), viewport ({:.1f}, {:.1f}) {:.1f}x{:.1f}, "
+                  "covers {}, compute {}, scan-out {}",
+                  out_w, out_h, now[2], now[3], now[4], now[5], scan_out ? plan.fit.viewport.x : 0.0f,
+                  scan_out ? plan.fit.viewport.y : 0.0f, scan_out ? plan.fit.viewport.width : 0.0f,
+                  scan_out ? plan.fit.viewport.height : 0.0f, covers, computed, scan_out);
+      }
+    }
+  }
 
   if (scan_out && !computed)
     RecordPlannedScanOut(s, *image, plan);
@@ -999,6 +1098,31 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
 }
 
 } // namespace
+
+#if defined(__SWITCH__) && defined(PLUME_DEKO3D)
+// Port 717: xam_ui_switch.cpp calls this around swkbdShow (true before, false after the applet closed). The guest
+// thread that shows the keyboard takes the renderer's mutex: the render thread is between presents when it gets it.
+extern "C" void RexSwitchKeyboardPausePresentation(bool paused) {
+  static const bool on = REXCVAR_GET(renut_keyboard_pause_present);
+  if (!on)
+    return;
+  auto &s = State();
+  std::lock_guard lock(s.mutex);
+  if (!s.host_ready || !IsDeko3D() || !s.swap_chain || g_keyboard_presentation_paused == paused)
+    return;
+  g_keyboard_presentation_paused = paused;
+  if (paused) {
+    // The stage's last present queued, then the buffer dequeued ahead back to the window, while the application
+    // still has the display.
+    banjo::renut_gpu::record::WaitStageCall(g_last_present_call);
+    g_last_present_call = 0;
+    plume::RenderWindow window = s.swap_chain->getWindow();
+    if (window || GetNativeRenderWindow(window))
+      RexSwitchPerfPresentQuiesce(window);
+  }
+  RGPU_INFO("[renut] Switch keyboard: presentation {} (port 717)", paused ? "paused" : "resumed");
+}
+#endif
 
 // S4ep2-XBLA-nx (s4ep2_frame_capture): see ServeCaptureLocked; the render thread, State().mutex held.
 void S4RequestScanOutLocked(const std::filesystem::path &file) {
@@ -1127,6 +1251,21 @@ void StagePresentCall(const void *a) {
 }
 } // namespace
 
+// pgr4-nx (2026-12-07, renut_present_cpu_acquire): video.h.
+std::string Video::PresentWaitReport() {
+  const uint64_t presents = g_present_waits_presents.exchange(0, std::memory_order_relaxed);
+  const uint64_t cpu = g_present_waits_cpu.exchange(0, std::memory_order_relaxed);
+  const uint64_t last_us = g_present_wait_last_us.exchange(0, std::memory_order_relaxed);
+  const uint64_t kicks_us = g_present_wait_kicks_us.exchange(0, std::memory_order_relaxed);
+  const uint64_t acquire_us = g_present_wait_acquire_us.exchange(0, std::memory_order_relaxed);
+  if (!presents)
+    return {};
+  return fmt::format("present waits (renut_present_cpu_acquire, A/B 488): {} presents ({} took the image on the CPU); "
+                     "the render thread waited {:.1f} ms for the stage's last present, {:.1f} ms for the frame's kick "
+                     "submits, {:.1f} ms in the acquire",
+                     presents, cpu, double(last_us) / 1000.0, double(kicks_us) / 1000.0, double(acquire_us) / 1000.0);
+}
+
 uint64_t Video::PresentCount() {
   return g_present_count.load(std::memory_order_acquire);
 }
@@ -1195,7 +1334,7 @@ void Video::Present(const PresentImage *image) {
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
   // The frame just submitted: the slot before the one SubmitAndAdvance moved to. (The stage's present records it
   // after its submit: banjo-nx 2026-11-21, item 5.)
-  if (!g_present_staged)
+  if (!g_present_staged && !g_keyboard_presentation_paused)  // port 717: no present, no present fence
     NotePresentFence(s.fences[(s.frame + kFramesInFlight - 1) % kFramesInFlight].get());
 }
 
@@ -1210,7 +1349,8 @@ void Video::PresentOverlayOnly() {
   // The render thread holds the mutex while it waits on the UI thread for the
   // overlay, so never block on it here.
   std::unique_lock lock(s.mutex, std::try_to_lock);
-  if (!lock.owns_lock() || !s.host_ready || s.shutting_down.load(std::memory_order_acquire))
+  if (!lock.owns_lock() || !s.host_ready || s.shutting_down.load(std::memory_order_acquire) ||
+      g_keyboard_presentation_paused)  // port 717
     return;
   // banjo-nx (2026-10-19, the colour flash): while the guest stalls (loading) with nothing of the overlay to show,
   // nothing is presented: the display keeps the last frame, as the console's does. The re-present of the last front

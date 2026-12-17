@@ -4,7 +4,7 @@
  *          N&B's D3D (d3d_native.h).
  *
  * Surfaces are the renderer's records, with EDRAM allocated by a port of
- * D3D's allocator (sub_8264A160 / MarkBits). The other resources D3D creates
+ * D3D's allocator (sub_826ABA30 / MarkBits). The other resources D3D creates
  * (CreateTexture, CreateVertexBuffer, CreateIndexBuffer, the level surfaces
  * and volumes) get their headers from the records heap and their data from
  * the guest physical heap, where N&B's XMemAlloc would put them (its physical
@@ -27,6 +27,7 @@
 // ilomilo-nx (2026-11-25): ilomilo_physical_census
 #include <chrono>
 #include <map>
+#include <memory>  // port 618: std::make_shared
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -47,18 +48,21 @@
 #include "renut_engine/gpu/guest/guest_records.h"
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/backend/render_thread.h"
+#include "renut_engine/gpu/backend/queued.h"  // port 618: FlushDeferredVertices (f3_resolve_lock_readback)
+#include "renut_engine/gpu/guest/callbacks.h"  // port 618: RunReadyCallbacks
 #include "renut_engine/gpu/guest/resources.h"
 #include "renut_engine/gpu/render/surfaces.h"
 #include "renut_engine/gpu/render/textures.h"
+#include "renut_engine/gpu/render/resolved_va_table.h"  // port 618: GuestPixelWord
 #include "renut_engine/gpu/backend/video.h"
 
 using namespace renut::gpu;
 
-// N&B's XMemFree (0x822089F0), its own allocator (not D3D code): for the
+// N&B's XMemFree (0x82213A98), its own allocator (not D3D code): for the
 // memory of resources N&B's code allocated itself.
-// katamari-nx: Beautiful Katamari's XMemFree is sub_824CAB98 (the hardware-device init frees with
-// `lis r4,0xB1800000; li r3,0; bl` to it where N&B's calls sub_822089F0).
-REX_IMPORT(__imp__sub_824CAB98, GameXMemFree, void(u32, u32));
+// katamari-nx: Beautiful Katamari's XMemFree is sub_82616820 (the hardware-device init frees with
+// `lis r4,0xB1800000; li r3,0; bl` to it where N&B's calls sub_82213A98).
+REX_IMPORT(__imp__sub_82616820, GameXMemFree, void(u32, u32));
 // The kernel's physical memory, as XPhysicalAlloc / XPhysicalFree use it.
 REX_IMPORT(__imp__MmAllocatePhysicalMemoryEx, MmAllocatePhysicalMemoryEx,
            u32(u32, u32, u32, u32, u32, u32));
@@ -156,9 +160,12 @@ void FreeHeader(u32 va) {
   records::FreeRaw(GuestPtr<void>(va));
 }
 
-// Resource data: XMemAlloc's physical path for its attributes (0x822346A8:
+// Resource data: XMemAlloc's physical path for its attributes (0x822F0888:
 // the alignment from bits 24-27, the protection from bits 28-29), then
-// XPhysicalAlloc (0x826F1FB8), which asks the kernel. 0 on failure.
+// XPhysicalAlloc (0x8273C340), which asks the kernel. 0 on failure.
+// PORTS (pgr4-nx's note with ports 575-578): kGameNoLargePagesVa and kHiZOwnerVa below are Beautiful Katamari's data
+// addresses. Move them with the game's hooks (pgr4-nx: 0x82DEE77C and 0x82DEF024, from its XPhysicalAlloc and its
+// CreateSurface / D3DResource_Destroy); left as they are, the renderer reads and writes words of another game's memory.
 constexpr u32 kGameNoLargePagesVa = 0x8315DFE0;  // XPhysicalAlloc drops MEM_LARGE_PAGES while set (katamari-nx: 0x82DA3778->0x8315DFE0)
 
 u32 AllocPhysical(u32 size, u32 attributes) {
@@ -178,7 +185,7 @@ u32 AllocPhysical(u32 size, u32 attributes) {
   return va;
 }
 
-// XPhysicalFree (0x826F2048).
+// XPhysicalFree (0x8273C3D0).
 void FreePhysical(u32 va) {
   if (va && REXCVAR_GET(ilomilo_physical_census))
     census::Remove(va);
@@ -228,7 +235,7 @@ u32 AtomicAddGuest(u32 va, u32 delta) {
 }
 
 // ---------------------------------------------------------------------------
-// EDRAM (D3D's Edram allocator: sub_8264A160 and MarkBits 0x8264A020)
+// EDRAM (D3D's Edram allocator: sub_826ABA30 and MarkBits 0x826AB8F0)
 // ---------------------------------------------------------------------------
 
 // 0x1800 tiles of 5120 bytes, a bit each (most significant first); the word
@@ -349,7 +356,7 @@ struct SurfaceRecord {
   u32 self_va = 0;
 };
 
-// The EDRAM tiles a surface takes (sub_822E9C80).
+// The EDRAM tiles a surface takes (sub_822B0868).
 u32 EdramTileCount(u32 width, u32 height, u32 format, u32 multisample) {
   const u32 f = format & 0x3F;
   u32 w = width, h = height;
@@ -363,7 +370,7 @@ u32 EdramTileCount(u32 width, u32 height, u32 format, u32 multisample) {
 
 // D3D::SetSurfaceHeader(Width, Height, D3DFORMAT, D3DMULTISAMPLE_TYPE,
 //     const D3DSURFACE_PARAMETERS*, D3DSurface*, DWORD *pEdramTiles,
-//     DWORD *pHiZSize) [0x8263E618]
+//     DWORD *pHiZSize) [0x82527240]
 void SetSurfaceHeader(u32 width, u32 height, u32 format, u32 multisample, u32 parameters_va,
                       be_u32 *s, u32 &edram_tiles, u32 &hiz_size) {
   u32 f = format & 0x3F;
@@ -435,7 +442,7 @@ void SetSurfaceHeader(u32 width, u32 height, u32 format, u32 multisample, u32 pa
 namespace renut::gpu::native {
 
 // D3DSurface *D3DDevice_CreateSurface(UINT Width, UINT Height, D3DFORMAT,
-//     D3DMULTISAMPLE_TYPE, const D3DSURFACE_PARAMETERS *pParameters) [0x8263EB88]
+//     D3DMULTISAMPLE_TYPE, const D3DSURFACE_PARAMETERS *pParameters) [0x825277B0]
 // Without parameters the surface gets EDRAM (and the first depth surface HiZ).
 u32 CreateSurface(u32 width, u32 height, u32 format, u32 multisample, u32 parameters_va) {
   auto *record = CreateRecord<SurfaceRecord>(RecordKind::Surface);
@@ -476,7 +483,7 @@ namespace {
 // Subresource layout
 // ---------------------------------------------------------------------------
 
-// BlockSizeOfGpuFormat (0x821D70A8).
+// BlockSizeOfGpuFormat (0x822039A0).
 void BlockSize(u32 format, u32 &width, u32 &height) {
   const u32 f = format;
   if (f <= 0x2C) {
@@ -504,7 +511,7 @@ void BlockSize(u32 format, u32 &width, u32 &height) {
   }
 }
 
-// AlignTextureDimensions (0x821D7140).
+// AlignTextureDimensions (0x82203A38).
 u32 AlignTextureDimensions(u32 &width, u32 &height, u32 &depth, u32 bpp, u32 format,
                            u32 dimension, bool tiled) {
   u32 row_blocks = 32;
@@ -560,7 +567,7 @@ u32 MipTailOffset(u32 level, u32 width, u32 height, u32 depth, u32 row_pitch, u3
   return ((block_width * bpp * coords[0]) >> 3) + coords[1] * row_pitch + z * slice_pitch;
 }
 
-// What sub_8263DFA0 reports for one level and array slice of a texture.
+// What sub_825268A8 reports for one level and array slice of a texture.
 struct Subresource {
   u32 address = 0;      // CPU address of the slice of the level
   u32 row_pitch = 0;    // bytes per row of blocks... of texels for the base
@@ -570,7 +577,7 @@ struct Subresource {
   u32 width = 0, height = 0, depth = 0;
 };
 
-// D3D's subresource layout (sub_8263DFA0), on a texture header.
+// D3D's subresource layout (sub_825268A8), on a texture header.
 Subresource SubresourceLayout(u32 texture, u32 slice, u32 level) {
   Subresource out;
   const auto *t = GuestPtr<const be_u32>(texture);
@@ -583,7 +590,7 @@ Subresource SubresourceLayout(u32 texture, u32 slice, u32 level) {
   const u32 dimension = native::Extract(dword5, 9, 2);
   const u32 bpp = FormatBitsPerPixel(dword1);
   const u32 format = dword1 & 0x3F;
-  // GetTextureDimensions (0x821D7010).
+  // GetTextureDimensions (0x82203908).
   const u32 add = ((dword3 >> 30) & 2) + 1;
   u32 width, height, depth = 1;
   if (dimension == 0) {
@@ -695,7 +702,7 @@ Subresource SubresourceLayout(u32 texture, u32 slice, u32 level) {
 // Locks
 // ---------------------------------------------------------------------------
 
-// D3D's resource lock (sub_8263D060): waits for the GPU to be done with the
+// D3D's resource lock (sub_8269A930): waits for the GPU to be done with the
 // resource (its read fence for a read-only lock), notes the range the CPU
 // writes (BaseFlush / MipFlush, in 128-byte lines) and counts the lock.
 // Returns the address the CPU writes at.
@@ -757,7 +764,7 @@ u32 LockResource(u32 resource, u32 mip_lock, u32 base_address, u32 mip_address, 
   return address;
 }
 
-// The lock (sub_82625A48) as N&B's code calls it: (resource, blocker type,
+// The lock (sub_8260E4F0) as N&B's code calls it: (resource, blocker type,
 // mip lock, base, mip, address, size, flags, cache flags). TU3's build
 // dropped the first release's unused second argument (always 0).
 u32 LockResource_hook(u32 resource, u32 /*type*/, u32 mip_lock, u32 base_address, u32 mip_address,
@@ -766,25 +773,114 @@ u32 LockResource_hook(u32 resource, u32 /*type*/, u32 mip_lock, u32 base_address
 }
 
 // void *D3DVertexBuffer_Lock(D3DVertexBuffer*, UINT OffsetToLock, UINT SizeToLock,
-//     DWORD Flags) [0x8263D5E8]: the whole buffer.
+//     DWORD Flags) [0x8269AEB8]: the whole buffer.
 u32 D3DVertexBuffer_Lock_hook(u32 buffer, u32 /*offset*/, u32 /*size*/, u32 flags) {
   const u32 base = LoadU32(buffer + 0x18) & ~3u;
   return LockResource(buffer, 0, base, 0, base, LoadU32(buffer + 0x1C) & 0x3FFFFFC, flags);
 }
 
 // void *D3DIndexBuffer_Lock(D3DIndexBuffer*, UINT OffsetToLock, UINT SizeToLock,
-//     DWORD Flags) [0x8263D6F8]
+//     DWORD Flags) [0x8269AFC8]
 u32 D3DIndexBuffer_Lock_hook(u32 buffer, u32 /*offset*/, u32 /*size*/, u32 flags) {
   const u32 base = LoadU32(buffer + 0x18);
   return LockResource(buffer, 0, base, 0, base, LoadU32(buffer + 0x1C), flags | 2);
 }
 
+// Port 618 (f3-nx v1.0.0 / v1.0.1, YottaImoto/F3NX 5c276b60, its resource.cpp; the save thumbnails; f3_resolve_lock_readback,
+// textures.cpp, off): Fallout 3 resolves the frame into its "Screenshot RT" texture and locks the texture's surface
+// (D3DSurface_LockRect) to read the pixels on the CPU: the save's thumbnail. Renut keeps a resolve on the host, so the CPU
+// read what the memory held before (noise). A lock of the base level of a 32-bit 2D texture a resolve has written now
+// reads its texels back into guest memory first (ReadResolvedTextureLocked, after the work queued before the lock), in the
+// texture's layout (tiled or linear) and byte order, as the 360's resolve would have written them. Only the addresses
+// resolves wrote are looked at (MaybeResolvedTextureVa); each resolve is read back once. Hardened: no write outside the
+// level's bytes (GetTextureDataSizes) or past the guest's physical memory; a lock while a command buffer is recorded or the
+// renderer is not up reads nothing back.
+void ReadBackResolvedForLock(u32 texture) {
+  if (!ResolveLockReadbackOn() || !MaybeResolvedTextureVa(texture))
+    return;
+  const auto *header = GuestPtr<const d3d::BaseTexture>(texture);
+  if (!header || FormatBitsPerPixel(LoadU32(texture + 0x20)) != 32)
+    return;
+  const TextureFetch fetch = TextureFetch::FromHeader(header->Format);
+  if (fetch.Dimension() != TextureDimension::Tex2D)
+    return;
+  u32 width = 0, height = 0, depth = 0;
+  fetch.Size(width, height, depth);
+  if (!width || !height || width > 2048 || height > 2048)
+    return;
+  const TextureLevelLayout layout = GetTextureLevelLayout(fetch, 0);
+  if (layout.in_tail || !layout.pitch_texels || layout.pitch_texels < width)
+    return;
+  u32 base_bytes = 0, mip_bytes = 0;
+  GetTextureDataSizes(fetch, base_bytes, mip_bytes);
+  const u32 physical = (layout.page << 12) + layout.offset;
+  if (layout.offset >= base_bytes || uint64_t(physical) + (base_bytes - layout.offset) > 0x20000000ull)
+    return;
+  const u32 level_bytes = base_bytes - layout.offset;
+  auto *dest = GuestPhysicalPtr<u8>(physical);
+  auto &s = State();
+  const u32 device = native::GlobalDevice();
+  if (!dest || !s.host_ready || s.shutting_down.load(std::memory_order_acquire) ||
+      (device && IsRecordingCommandBuffer(device)))
+    return;
+  // After the draws and the resolve queued before the lock.
+  if (device)
+    FlushDeferredVertices(device);
+  RunReadyCallbacks();
+  struct Readback {
+    u32 texture = 0, width = 0, height = 0;
+    std::vector<u32> words;
+    bool done = false;
+  };
+  auto readback = std::make_shared<Readback>();
+  readback->texture = texture;
+  readback->width = width;
+  readback->height = height;
+  render_thread::Queue([readback] {
+    readback->done = ReadResolvedTextureLocked(readback->texture, readback->width, readback->height, readback->words);
+  });
+  render_thread::Drain();
+  // Once per resolve: its next resolve notes it again (a texture freed and its address reused is not read back for a
+  // resolve of the old one).
+  ForgetResolvedTextureVa(texture);
+  if (!readback->done || readback->words.size() < size_t(readback->width) * readback->height) {
+    static std::atomic<uint32_t> failed{0};
+    if (failed.fetch_add(1, std::memory_order_relaxed) < 8)
+      RGPU_INFO("[thumbnail] resolved texture {:08X} ({}x{}) not read back: no readable host texture for it "
+                "(f3_resolve_lock_readback)", texture, width, height);
+    return;
+  }
+  // The words are the bytes FF RR GG BB: the guest pixel as an 8in32 texture holds it; stored in the texture's own byte
+  // order (resolved_va_table.h GuestPixelWord).
+  const u32 endian = fetch.Endian();
+  const bool tiled = fetch.Tiled();
+  uint32_t outside = 0;
+  for (u32 y = 0; y < readback->height; ++y) {
+    for (u32 x = 0; x < readback->width; ++x) {
+      const u32 v = thumbnail::GuestPixelWord(readback->words[size_t(y) * readback->width + x], endian);
+      const u32 at = tiled ? TiledOffset2D(x, y, layout.pitch_texels, 2) : (y * layout.pitch_texels + x) * 4u;
+      if (uint64_t(at) + 4 > level_bytes) {
+        ++outside;
+        continue;
+      }
+      std::memcpy(dest + at, &v, 4);
+    }
+  }
+  static std::atomic<uint32_t> logged{0};
+  if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+    RGPU_INFO("[thumbnail] resolved texture {:08X} read back for a CPU lock: {}x{} ({}, pitch {}, endian {}), first "
+              "pixel {:08X}, {} pixels outside the level skipped (f3_resolve_lock_readback)", texture, readback->width,
+              readback->height, tiled ? "tiled" : "linear", layout.pitch_texels, endian, readback->words[0], outside);
+}
+
 // D3D::LockSurface(D3DBaseTexture*, ArrayIndex, Level, Flags, DWORD *pAddress,
-//     DWORD *pRowPitch, DWORD *pSliceBytes, DWORD *pTailOffset) [0x8263E420]:
+//     DWORD *pRowPitch, DWORD *pSliceBytes, DWORD *pTailOffset) [0x82527048]:
 // the row pitch reported is per row of blocks. (The first release had an
 // unused 0 second argument, which TU3's build dropped.)
 void LockSurface(u32 texture, u32 slice, u32 level, u32 flags, u32 &address, u32 &row_pitch,
                  u32 &slice_bytes, u32 &tail_offset) {
+  if (level == 0 && slice == 0)
+    ReadBackResolvedForLock(texture);  // port 618 (f3_resolve_lock_readback, off: nothing)
   const Subresource sub = SubresourceLayout(texture, slice, level);
   const u32 dword1 = LoadU32(texture + 0x20);
   u32 block_width, block_height;
@@ -812,7 +908,7 @@ void D3D_LockSurface_hook(u32 texture, u32 slice, u32 level, u32 flags, mapped_u
 }
 
 // D3D::Lock2DSurface(D3DBaseTexture*, ArrayIndex, Level, D3DLOCKED_RECT*,
-//     const RECT*, DWORD Flags) [0x82626EB0] (TU3: no unused 0 second argument)
+//     const RECT*, DWORD Flags) [0x8264C7E8] (TU3: no unused 0 second argument)
 void D3D_Lock2DSurface_hook(u32 texture, u32 slice, u32 level, mapped_u32 locked_rect,
                             mapped_u32 rect, u32 flags) {
   u32 address, row_pitch, slice_bytes, tail_offset;
@@ -828,7 +924,7 @@ void D3D_Lock2DSurface_hook(u32 texture, u32 slice, u32 level, mapped_u32 locked
 }
 
 // D3D::Lock3DSurface(D3DBaseTexture*, UINT Level, D3DLOCKED_BOX*, const D3DBOX*,
-//     DWORD Flags) [0x8263E570]
+//     DWORD Flags) [0x82527198]
 void D3D_Lock3DSurface_hook(u32 texture, u32 level, mapped_u32 locked_box, mapped_u32 box,
                             u32 flags) {
   u32 address, row_pitch, slice_bytes, tail_offset;
@@ -868,27 +964,27 @@ void D3D_Lock3DSurface_hook(u32 texture, u32 level, mapped_u32 locked_box, mappe
 
 // The lock entry points, which only pick the texture, slice and level.
 void D3DArrayTexture_LockRect_hook(u32 texture, u32 slice, u32 level, mapped_u32 locked_rect,
-                                   mapped_u32 rect, u32 flags) {  // 0x8263E958
+                                   mapped_u32 rect, u32 flags) {  // 0x82527580
   D3D_Lock2DSurface_hook(texture, slice, level, locked_rect, rect, flags);
 }
 void D3DLineTexture_LockRect_hook(u32 texture, u32 level, mapped_u32 locked_rect, mapped_u32 rect,
-                                  u32 flags) {  // 0x8263EA50
+                                  u32 flags) {  // 0x82527678
   D3D_Lock2DSurface_hook(texture, 0, level, locked_rect, rect, flags);
 }
 void D3DSurface_LockRect_hook(u32 surface, mapped_u32 locked_rect, mapped_u32 rect,
-                              u32 flags) {  // 0x8263ECF0: a texture level's surface
+                              u32 flags) {  // 0x82527918: a texture level's surface
   const u32 info = LoadU32(surface + 0x1C);
   D3D_Lock2DSurface_hook(LoadU32(surface + 0x18), native::Extract(info, 22, 6), info >> 28,
                          locked_rect, rect, flags);
 }
 void D3DVolume_LockBox_hook(u32 volume, mapped_u32 locked_box, mapped_u32 box,
-                            u32 flags) {  // 0x8263ED58
+                            u32 flags) {  // 0x82527980
   D3D_Lock3DSurface_hook(LoadU32(volume + 0x18), LoadU32(volume + 0x1C) >> 28, locked_box, box,
                          flags);
 }
 
 // void D3D::UnlockResource(D3DResource *pResource, DWORD BaseAddress,
-//     DWORD MipAddress) [0x8263D360]: the end of every Lock (D3DVertexBuffer_Unlock,
+//     DWORD MipAddress) [0x8269AC30]: the end of every Lock (D3DVertexBuffer_Unlock,
 // D3DSurface_UnlockRect, D3DArrayTexture_UnlockRect...), after the CPU has
 // written the data. The last unlock clears the written ranges, which D3D
 // flushes from the CPU cache first. N&B's font cache (sub_82BEB798) writes
@@ -908,12 +1004,12 @@ void D3D_UnlockResource_hook(u32 resource, u32 /*base_address*/, u32 mip_address
   NoteTextureUnlocked(resource, type == 3 || type == 4);
 }
 
-// void D3DVertexBuffer_Unlock(D3DVertexBuffer*) [0x8263D638]
+// void D3DVertexBuffer_Unlock(D3DVertexBuffer*) [0x8269AF08]
 void D3DVertexBuffer_Unlock_hook(u32 buffer) {
   D3D_UnlockResource_hook(buffer, LoadU32(buffer + 0x18) & ~3u, 0);
 }
 
-// void D3DSurface_UnlockRect(D3DSurface*) [0x8263ED78]
+// void D3DSurface_UnlockRect(D3DSurface*) [0x825279A0]
 void D3DSurface_UnlockRect_hook(u32 surface) {
   const u32 texture = LoadU32(surface + 0x18);
   D3D_UnlockResource_hook(texture, LoadU32(texture + 0x20) & ~0xFFFu,
@@ -925,7 +1021,7 @@ void D3DSurface_UnlockRect_hook(u32 surface) {
 // ---------------------------------------------------------------------------
 
 // D3D's teardown of a resource (the per-type cases of D3DResource_Destroy
-// 0x821D7A00): wait for the GPU to be done with it, free its data, then the
+// 0x822043C8): wait for the GPU to be done with it, free its data, then the
 // header. The native D3D frees what it allocated; memory N&B's code
 // allocated goes back to N&B's allocator.
 void DestroyGuestResource(u32 resource) {
@@ -989,7 +1085,7 @@ void DestroyGuestResource(u32 resource) {
     GameXMemFree(resource, kAllocHeader);
 }
 
-// void D3DResource_Destroy(D3DResource *pThis) [0x821D7A00]
+// void D3DResource_Destroy(D3DResource *pThis) [0x822043C8]
 void D3DResource_Destroy_hook(u32 resource) {
   if (UnleashedCensusOn())
     ForgetHookResource(resource);  // banjo-nx (2026-10-26)
@@ -1039,7 +1135,7 @@ void D3DResource_Destroy_hook(u32 resource) {
   }
 }
 
-// D3DSurface *D3DDevice_CreateSurface(...) [0x8263EB88]
+// D3DSurface *D3DDevice_CreateSurface(...) [0x825277B0]
 u32 D3DDevice_CreateSurface_hook(u32 width, u32 height, u32 format, u32 multisample,
                                  u32 parameters) {
   return native::CreateSurface(width, height, format, multisample, parameters);
@@ -1060,7 +1156,7 @@ bool IsTextureLevel(u32 common) {
   return (common & 0xF) == 4 && (common & kCommonTextureLevel);
 }
 
-// ULONG D3DResource_AddRef(D3DResource*) [0x821D7DB0]: a texture level's first
+// ULONG D3DResource_AddRef(D3DResource*) [0x822048FC]: a texture level's first
 // reference is also one on its texture.
 u32 AddRef(u32 resource) {
   if (!GuestPtr<u8>(resource))
@@ -1071,7 +1167,7 @@ u32 AddRef(u32 resource) {
   return count;
 }
 
-// ULONG D3DResource_Release(D3DResource*) [0x821D7C20]: the last release
+// ULONG D3DResource_Release(D3DResource*) [0x822046D0]: the last release
 // destroys it, and a texture level's releases its texture.
 u32 Release(u32 resource) {
   if (!GuestPtr<u8>(resource))
@@ -1085,7 +1181,7 @@ u32 Release(u32 resource) {
   return 0;
 }
 
-// D3DRESOURCETYPE D3DResource_GetType(D3DResource*) [0x821D7630]: textures
+// D3DRESOURCETYPE D3DResource_GetType(D3DResource*) [0x82203F6C]: textures
 // by dimension (line 0x14, 2D 3 or array 0x13, volume 0x11, cube 0x12), a
 // volume texture's level 0x10, otherwise the Common type.
 u32 ResourceType(u32 resource) {
@@ -1105,7 +1201,7 @@ u32 ResourceType(u32 resource) {
   return type;
 }
 
-// _GetTextureDimensions (0x821D7010): from dword 2, by dimension, with the
+// _GetTextureDimensions (0x82203908): from dword 2, by dimension, with the
 // border's two texels.
 void TextureDimensions(u32 texture, u32 &width, u32 &height, u32 &depth) {
   const u32 size = LoadU32(texture + 0x24);
@@ -1128,7 +1224,7 @@ void TextureDimensions(u32 texture, u32 &width, u32 &height, u32 &depth) {
   }
 }
 
-// _GetGpuTextureDimensions (0x8263DCA8): the same from a fetch constant; a
+// _GetGpuTextureDimensions (0x82683108): the same from a fetch constant; a
 // 2D one's depth is its array size.
 void GpuTextureDimensions(u32 fetch, u32 &width, u32 &height, u32 &depth) {
   const u32 size = LoadU32(fetch + 8);
@@ -1155,7 +1251,7 @@ struct LevelSize {
   u32 width = 0, height = 0, depth = 0, pitch = 0, size = 0;
 };
 
-// sub_821D7260(D3DBaseTexture*, UINT Level, ...): a level's dimensions, its
+// sub_82203B58(D3DBaseTexture*, UINT Level, ...): a level's dimensions, its
 // row pitch and its size, as the descriptions report them.
 LevelSize LevelLayout(u32 texture, u32 level) {
   LevelSize out;
@@ -1245,7 +1341,7 @@ u32 HeaderFormat(u32 texture) {
   return (f << 6) | (dword1 & 0x3F);
 }
 
-// void Get2DSurfaceDesc(D3DBaseTexture*, UINT Level, D3DSURFACE_DESC*) [0x821D76C0]
+// void Get2DSurfaceDesc(D3DBaseTexture*, UINT Level, D3DSURFACE_DESC*) [0x822040D4]
 void Get2DSurfaceDesc(u32 texture, u32 level, mapped_u32 desc) {
   if (!desc)
     return;
@@ -1260,7 +1356,7 @@ void Get2DSurfaceDesc(u32 texture, u32 level, mapped_u32 desc) {
   desc[4] = 0u;  // MultiSampleType
 }
 
-// void Get3DSurfaceDesc(D3DBaseTexture*, UINT Level, D3DVOLUME_DESC*) [0x8263DEA0]
+// void Get3DSurfaceDesc(D3DBaseTexture*, UINT Level, D3DVOLUME_DESC*) [0x825267A8]
 void Get3DSurfaceDesc(u32 texture, u32 level, mapped_u32 desc) {
   if (!desc)
     return;
@@ -1274,7 +1370,7 @@ void Get3DSurfaceDesc(u32 texture, u32 level, mapped_u32 desc) {
   desc[6] = layout.depth;
 }
 
-// void D3DSurface_GetDesc(D3DSurface*, D3DSURFACE_DESC*) [0x821D77C0]
+// void D3DSurface_GetDesc(D3DSurface*, D3DSURFACE_DESC*) [0x8220415C]
 void D3DSurface_GetDesc_hook(u32 surface, mapped_u32 desc) {
   if (!desc)
     return;
@@ -1294,7 +1390,7 @@ void D3DSurface_GetDesc_hook(u32 surface, mapped_u32 desc) {
   desc[1] = 4u;  // D3DRTYPE_SURFACE
 }
 
-// void D3DVolume_GetDesc(D3DVolume*, D3DVOLUME_DESC*) [0x8263ED10]
+// void D3DVolume_GetDesc(D3DVolume*, D3DVOLUME_DESC*) [0x82527938]
 void D3DVolume_GetDesc_hook(u32 volume, mapped_u32 desc) {
   if (!desc)
     return;
@@ -1302,12 +1398,12 @@ void D3DVolume_GetDesc_hook(u32 volume, mapped_u32 desc) {
   desc[1] = 0x10u;  // D3DRTYPE_VOLUME
 }
 
-// UINT D3DBaseTexture_GetLevelCount(D3DBaseTexture*) [0x821BF500]
+// UINT D3DBaseTexture_GetLevelCount(D3DBaseTexture*) [0x8234A3E8]
 u32 D3DBaseTexture_GetLevelCount_hook(u32 texture) {
   return native::Extract(LoadU32(texture + 0x2C), 6, 4) + 1;
 }
 
-// UINT D3DArrayTexture_GetArraySize(D3DArrayTexture*) [0x8263E960]
+// UINT D3DArrayTexture_GetArraySize(D3DArrayTexture*) [0x82527588]
 u32 D3DArrayTexture_GetArraySize_hook(u32 texture) {
   return (LoadU32(texture + 0x24) >> 26) + 1;
 }
@@ -1331,23 +1427,23 @@ u32 LevelHeader(u32 texture, u32 size, u32 info) {
   return header;
 }
 
-// D3DSurface *D3DTexture_GetSurfaceLevel(D3DTexture*, UINT Level) [0x821D7E28]
+// D3DSurface *D3DTexture_GetSurfaceLevel(D3DTexture*, UINT Level) [0x82204988]
 u32 D3DTexture_GetSurfaceLevel_hook(u32 texture, u32 level) {
   return LevelHeader(texture, 0x30, level << 28);
 }
 
 // D3DSurface *D3DCubeTexture_GetCubeMapSurface(D3DCubeTexture*, D3DCUBEMAP_FACES,
-//     UINT Level) [0x8263E8A0]
+//     UINT Level) [0x825274C8]
 u32 D3DCubeTexture_GetCubeMapSurface_hook(u32 texture, u32 face, u32 level) {
   return LevelHeader(texture, 0x30, (level << 28) | ((face & 0x3F) << 22));
 }
 
-// D3DVolume *D3DVolumeTexture_GetVolumeLevel(D3DVolumeTexture*, UINT Level) [0x8263E980]
+// D3DVolume *D3DVolumeTexture_GetVolumeLevel(D3DVolumeTexture*, UINT Level) [0x825275A8]
 u32 D3DVolumeTexture_GetVolumeLevel_hook(u32 texture, u32 level) {
   return LevelHeader(texture, 0x20, level << 28);
 }
 
-// void D3DArrayTexture_UnlockRect(D3DArrayTexture*, ...) [0x8263E888]
+// void D3DArrayTexture_UnlockRect(D3DArrayTexture*, ...) [0x825274B0]
 void D3DArrayTexture_UnlockRect_hook(u32 texture) {
   D3D_UnlockResource_hook(texture, LoadU32(texture + 0x20) & ~0xFFFu,
                           LoadU32(texture + 0x30) & ~0xFFFu);
@@ -1362,10 +1458,10 @@ void D3DConstantBuffer_Unlock_hook(u32 buffer) {
 // Buffers and textures
 // ---------------------------------------------------------------------------
 
-// The XMemAlloc attributes of buffer data (0x827DABE8, write-combined, or
+// The XMemAlloc attributes of buffer data (0x82849738, write-combined, or
 // cached for D3DUSAGE_CPU_CACHED_MEMORY) and Common's usage bits.
 u32 BufferAttributes(u32 usage) {
-  return 0x82800000u | ((usage & 4) ? 0x20000000u : 0x30000000u);
+  return 0x828709A8u | ((usage & 4) ? 0x20000000u : 0x30000000u);
 }
 
 // D3DVertexBuffer *D3DDevice_CreateVertexBuffer(UINT Length, DWORD Usage,
@@ -1394,7 +1490,7 @@ u32 D3DDevice_CreateVertexBuffer_hook(u32 length, u32 usage, u32 /*pool*/) {
 }
 
 // D3DIndexBuffer *D3DDevice_CreateIndexBuffer(UINT Length, DWORD Usage,
-//     D3DFORMAT, D3DPOOL) [0x8263D648]
+//     D3DFORMAT, D3DPOOL) [0x8269AF18]
 u32 D3DDevice_CreateIndexBuffer_hook(u32 length, u32 usage, u32 format) {
   const u32 header = AllocHeader(0x20);
   if (!header)
@@ -1420,7 +1516,7 @@ u32 D3DDevice_CreateIndexBuffer_hook(u32 length, u32 usage, u32 format) {
   return header;
 }
 
-// _GetMaxMipLevels (0x8263DC20): the levels down to 1x1x1 of the largest
+// _GetMaxMipLevels (0x82683080): the levels down to 1x1x1 of the largest
 // dimension, without the border.
 u32 GetMaxMipLevels(u32 width, u32 height, u32 depth, u32 border) {
   const u32 b2 = border * 2;
@@ -1432,7 +1528,7 @@ u32 GetMaxMipLevels(u32 width, u32 height, u32 depth, u32 border) {
   return 32 - CountLeadingZeros(w > hm ? w : hm);
 }
 
-// _FindTextureSize (0x82255DC0): the aligned width of the base level (in
+// _FindTextureSize (0x82208490): the aligned width of the base level (in
 // texels), its bytes and the mip levels' bytes. Returns the level count (all
 // of them for 0).
 u32 FindTextureSize(u32 width, u32 height, u32 depth, u32 levels, u32 format, u32 dimension,
@@ -1512,7 +1608,7 @@ u32 FindTextureSize(u32 width, u32 height, u32 depth, u32 levels, u32 format, u3
 
 // D3D::SetTextureHeader(D3DRESOURCETYPE, Width, Height, Depth, Levels, Usage,
 //     D3DFORMAT, MIPPACKINGTYPE, Border, ExpAdjust, Pitch, D3DBaseTexture*,
-//     DWORD *pBaseSize, DWORD *pMipSize) [0x8225C878]: the header and fetch
+//     DWORD *pBaseSize, DWORD *pMipSize) [0x822D5738]: the header and fetch
 // constant of a texture; the sizes of its base and mip data.
 void SetTextureHeader(u32 type, u32 width, u32 height, u32 depth, u32 levels, u32 usage,
                       u32 format, u32 packing, u32 border, u32 exp_adjust, u32 pitch,
@@ -1608,7 +1704,7 @@ void SetTextureHeader(u32 type, u32 width, u32 height, u32 depth, u32 levels, u3
 }
 
 // D3DBaseTexture *D3DDevice_CreateTexture(UINT Width, UINT Height, UINT Depth,
-//     UINT Levels, DWORD Usage, D3DFORMAT, D3DPOOL, D3DRESOURCETYPE) [0x8263EA68]
+//     UINT Levels, DWORD Usage, D3DFORMAT, D3DPOOL, D3DRESOURCETYPE) [0x82527690]
 u32 D3DDevice_CreateTexture_hook(u32 width, u32 height, u32 depth, u32 levels, u32 usage,
                                  u32 format, u32 /*pool*/, u32 type) {
   const u32 header = AllocHeader(0x34);
@@ -1646,7 +1742,7 @@ u32 D3DDevice_CreateTexture_hook(u32 width, u32 height, u32 depth, u32 levels, u
 // ---------------------------------------------------------------------------
 
 void GetTextureDimensions_hook(u32 texture, mapped_u32 width, mapped_u32 height,
-                               mapped_u32 depth) {  // 0x821D7010
+                               mapped_u32 depth) {  // 0x82203908
   u32 w, h, d;
   TextureDimensions(texture, w, h, d);
   if (width)
@@ -1658,7 +1754,7 @@ void GetTextureDimensions_hook(u32 texture, mapped_u32 width, mapped_u32 height,
 }
 
 void GetGpuTextureDimensions_hook(u32 fetch, mapped_u32 width, mapped_u32 height,
-                                  mapped_u32 depth) {  // 0x8263DCA8
+                                  mapped_u32 depth) {  // 0x82683108
   u32 w, h, d;
   GpuTextureDimensions(fetch, w, h, d);
   if (width)
@@ -1669,7 +1765,7 @@ void GetGpuTextureDimensions_hook(u32 fetch, mapped_u32 width, mapped_u32 height
     *depth = d;
 }
 
-void BlockSizeOfGpuFormat_hook(u32 format, mapped_u32 width, mapped_u32 height) {  // 0x821D70A8
+void BlockSizeOfGpuFormat_hook(u32 format, mapped_u32 width, mapped_u32 height) {  // 0x822039A0
   u32 w, h;
   BlockSize(format, w, h);
   if (width)
@@ -1679,7 +1775,7 @@ void BlockSizeOfGpuFormat_hook(u32 format, mapped_u32 width, mapped_u32 height) 
 }
 
 u32 AlignTextureDimensions_hook(mapped_u32 width, mapped_u32 height, mapped_u32 depth, u32 bpp,
-                                u32 format, u32 dimension, u32 tiled) {  // 0x821D7140
+                                u32 format, u32 dimension, u32 tiled) {  // 0x82203A38
   u32 w = width ? u32(*width) : 0, h = height ? u32(*height) : 0, d = depth ? u32(*depth) : 0;
   const u32 size = AlignTextureDimensions(w, h, d, bpp, format, dimension, tiled != 0);
   if (width)
@@ -1708,7 +1804,7 @@ u32 GetMipTailLevelOffsetCoords_hook(u32 level, u32 width, u32 height, u32 depth
 }
 
 // (Width, Height, Depth, Levels, Format, Dimension, Tiled, Packed, Border,
-//  unused, Pitch, *pWidth, *pBaseSize, *pMipSize) [0x82255DC0]
+//  unused, Pitch, *pWidth, *pBaseSize, *pMipSize) [0x82208490]
 u32 FindTextureSize_hook(u32 width, u32 height, u32 depth, u32 levels, u32 format, u32 dimension,
                          u32 tiled, u32 packed, u32 border, u32 /*unused*/, u32 pitch,
                          mapped_u32 out_width, mapped_u32 out_base, mapped_u32 out_mips) {
@@ -1726,7 +1822,7 @@ u32 FindTextureSize_hook(u32 width, u32 height, u32 depth, u32 levels, u32 forma
 
 void SetTextureHeader_hook(u32 type, u32 width, u32 height, u32 depth, u32 levels, u32 usage,
                            u32 format, u32 packing, u32 border, u32 exp_adjust, u32 pitch,
-                           u32 texture, mapped_u32 base_size, mapped_u32 mip_size) {  // 0x8225C878
+                           u32 texture, mapped_u32 base_size, mapped_u32 mip_size) {  // 0x822D5738
   if (UnleashedCensusOn())
     NoteHookResource(texture, 4);  // banjo-nx (2026-10-26)
   u32 b = 0, m = 0;
@@ -1738,11 +1834,11 @@ void SetTextureHeader_hook(u32 type, u32 width, u32 height, u32 depth, u32 level
     *mip_size = m;
 }
 
-u32 GetMaxMipLevels_hook(u32 width, u32 height, u32 depth, u32 border) {  // 0x8263DC20
+u32 GetMaxMipLevels_hook(u32 width, u32 height, u32 depth, u32 border) {  // 0x82683080
   return GetMaxMipLevels(width, height, depth, border);
 }
 
-// sub_8263DFA0(D3DBaseTexture*, UINT ArraySlice, UINT Level, *pRowPitch,
+// sub_825268A8(D3DBaseTexture*, UINT ArraySlice, UINT Level, *pRowPitch,
 //     *pSliceBytes, *pLevelBytes, *pTailOffset, *pWidth, *pHeight, *pDepth,
 //     *pAddress)
 void SubresourceLayout_hook(u32 texture, u32 slice, u32 level, mapped_u32 row_pitch,
@@ -1768,7 +1864,7 @@ void SubresourceLayout_hook(u32 texture, u32 slice, u32 level, mapped_u32 row_pi
     *address = s.address;
 }
 
-// sub_821D7260(D3DBaseTexture*, UINT Level, *pWidth, *pHeight, *pDepth,
+// sub_82203B58(D3DBaseTexture*, UINT Level, *pWidth, *pHeight, *pDepth,
 //     *pPitch, *pSize)
 void LevelLayout_hook(u32 texture, u32 level, mapped_u32 width, mapped_u32 height, mapped_u32 depth,
                       mapped_u32 pitch, mapped_u32 size) {
@@ -1805,58 +1901,58 @@ u32 AddRefResource(u32 resource) {
 
 } // namespace renut::gpu::native
 
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D23F8, D3DDevice_CreateSurface_hook);  // D3DDevice_CreateSurface  // katamari-nx: N&B sub_8263EB88, D3DDevice_CreateSurface: InitializePresentationParameters calls it twice for the auto surfaces, as N&B's; sig 0.61/0.41  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB028, D3DResource_Destroy_hook);  // D3DResource_Destroy  // katamari-nx: N&B sub_821D7A00, D3DResource_Destroy: HiZ owner 0x8315E830 (N&B 0x82E108A0), VdGlobalDevice record 0x82000750; sig 0.59/0.33  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB448, D3D_UnlockResource_hook);  // D3D_UnlockResource  // katamari-nx: N&B sub_8263D360, D3D_UnlockResource: sig 0.61/0.26  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB7B0, D3DVertexBuffer_Unlock_hook);  // D3DVertexBuffer_Unlock  // katamari-nx: N&B sub_8263D638, signature 1.00 (next 0.72)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0700, D3DSurface_UnlockRect_hook);  // D3DSurface_UnlockRect  // katamari-nx: N&B sub_8263ED78, signature 1.00 (next 0.81)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB210, LockResource_hook);  // D3D_LockResource  // katamari-nx: N&B sub_8263D060, D3D_LockResource: VdGlobalDevice record 0x82000750 twice (N&B 0x820007F8); sig 0.65/0.30  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB760, D3DVertexBuffer_Lock_hook);  // D3DVertexBuffer_Lock  // katamari-nx: N&B sub_8263D5E8, signature 0.94 (next 0.60)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB870, D3DIndexBuffer_Lock_hook);  // D3DIndexBuffer_Lock  // katamari-nx: N&B sub_8263D6F8, signature 0.89 (next 0.64)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1918, D3D_LockSurface_hook);  // D3D_LockSurface  // katamari-nx: N&B sub_8263E420, signature 0.92 (next 0.32)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D19E0, D3D_Lock2DSurface_hook);  // D3D_Lock2DSurface  // katamari-nx: N&B sub_8263E4E0, signature 0.89 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1A70, D3D_Lock3DSurface_hook);  // D3D_Lock3DSurface  // katamari-nx: N&B sub_8263E570, signature 0.91 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263E958, D3DArrayTexture_LockRect_hook);  // D3DArrayTexture_LockRect  // katamari-nx: not hooked (D3DArrayTexture_LockRect: a one-instruction thunk, not identifiable by signature)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2148, D3DLineTexture_LockRect_hook);  // D3DLineTexture_LockRect  // katamari-nx: N&B sub_8263EA50, signature 1.00 (next 0.67)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D25B8, D3DSurface_LockRect_hook);  // D3DSurface_LockRect  // katamari-nx: N&B sub_8263ECF0, signature 1.00 (next 0.86)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2620, D3DVolume_LockBox_hook);  // D3DVolume_LockBox  // katamari-nx: N&B sub_8263ED58, signature 1.00 (next 0.86)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263EA48, D3D_Lock3DSurface_hook);  // D3D_Lock3DSurface_Thunk  // katamari-nx: not hooked (D3D_Lock3DSurface_Thunk: as above)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB550, D3DResource_AddRef_hook);  // D3DResource_AddRef  // katamari-nx: N&B sub_821D7DB0, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB5C8, D3DResource_Release_hook);  // D3DResource_Release  // katamari-nx: N&B sub_821D7C20, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DAF98, D3DResource_GetType_hook);  // D3DResource_GetType  // katamari-nx: N&B sub_821D7630, signature 1.00 (next 0.25)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2520, D3DSurface_GetDesc_hook);  // D3DSurface_GetDesc  // katamari-nx: N&B sub_821D77C0, signature 1.00 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D25D8, D3DVolume_GetDesc_hook);  // D3DVolume_GetDesc  // katamari-nx: N&B sub_8263ED10, signature 1.00 (next 0.67)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1258, Get2DSurfaceDesc);  // D3D_Get2DSurfaceDesc  // katamari-nx: N&B sub_821D76C0, D3D_Get2DSurfaceDesc: sig 1.00 (the 3D form takes sub_824D1358 at 1.00)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263E970, Get2DSurfaceDesc);  // D3D_Get2DSurfaceDesc_Thunk  // katamari-nx: not hooked (D3D_Get2DSurfaceDesc_Thunk: as above)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1358, Get3DSurfaceDesc);  // D3D_Get3DSurfaceDesc  // katamari-nx: N&B sub_8263DEA0, D3D_Get3DSurfaceDesc: sig 1.00  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263E978, Get3DSurfaceDesc);  // D3D_Get3DSurfaceDesc_Thunk  // katamari-nx: not hooked (D3D_Get3DSurfaceDesc_Thunk: as above)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0E90, LevelLayout_hook);  // D3D_GetLevelLayout  // katamari-nx: N&B sub_821D7260, signature 0.80 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1458, SubresourceLayout_hook);  // D3D_GetSubresourceLayout  // katamari-nx: N&B sub_8263DFA0, signature 0.88 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2080, D3DBaseTexture_GetLevelCount_hook);  // D3DBaseTexture_GetLevelCount  // katamari-nx: N&B sub_821BF500, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263E960, D3DArrayTexture_GetArraySize_hook);  // D3DArrayTexture_GetArraySize  // katamari-nx: not hooked (D3DArrayTexture_GetArraySize: no counterpart (sig 0.33))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D06E8, D3DArrayTexture_UnlockRect_hook);  // D3DArrayTexture_UnlockRect  // katamari-nx: N&B sub_8263E888, signature 1.00 (next 0.81)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB8B8, D3DConstantBuffer_Unlock_hook);  // D3DConstantBuffer_Unlock  // katamari-nx: N&B sub_82237D70, signature 1.00 (next 0.72)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2090, D3DTexture_GetSurfaceLevel_hook);  // D3DTexture_GetSurfaceLevel  // katamari-nx: N&B sub_821D7E28, D3DTexture_GetSurfaceLevel: (texture, level, out), frame 176; the three getters read in the image  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2160, D3DCubeTexture_GetCubeMapSurface_hook);  // D3DCubeTexture_GetCubeMapSurface  // katamari-nx: N&B sub_8263E8A0, D3DCubeTexture_GetCubeMapSurface: keeps a third argument (mr r28,r5: the face), frame 192  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D2228, D3DVolumeTexture_GetVolumeLevel_hook);  // D3DVolumeTexture_GetVolumeLevel  // katamari-nx: N&B sub_8263E980, D3DVolumeTexture_GetVolumeLevel: sig 0.75/0.65, the third of the three  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E150, D3DDevice_CreateSurface_hook);  // D3DDevice_CreateSurface  // katamari-nx: N&B sub_825277B0, D3DDevice_CreateSurface: InitializePresentationParameters calls it twice for the auto surfaces, as N&B's; sig 0.61/0.41  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254E650, D3DResource_Destroy_hook);  // D3DResource_Destroy  // katamari-nx: N&B sub_822043C8, D3DResource_Destroy: HiZ owner 0x8315E830 (N&B 0x82E108A0), VdGlobalDevice record 0x82000774; sig 0.59/0.33  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB448, D3D_UnlockResource_hook);  // D3D_UnlockResource  // katamari-nx: N&B sub_8269AC30, D3D_UnlockResource: sig 0.61/0.26  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB7B0, D3DVertexBuffer_Unlock_hook);  // D3DVertexBuffer_Unlock  // katamari-nx: N&B sub_8269AF08, signature 1.00 (next 0.72)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C458, D3DSurface_UnlockRect_hook);  // D3DSurface_UnlockRect  // katamari-nx: N&B sub_825279A0, signature 1.00 (next 0.81)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254E838, LockResource_hook);  // D3D_LockResource  // katamari-nx: N&B sub_8269A930, D3D_LockResource: VdGlobalDevice record 0x82000774 twice (N&B 0x820007F8); sig 0.65/0.30  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB760, D3DVertexBuffer_Lock_hook);  // D3DVertexBuffer_Lock  // katamari-nx: N&B sub_8269AEB8, signature 0.94 (next 0.60)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82622F60, D3DIndexBuffer_Lock_hook);  // D3DIndexBuffer_Lock  // katamari-nx: N&B sub_8269AFC8, signature 0.89 (next 0.64)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261D670, D3D_LockSurface_hook);  // D3D_LockSurface  // katamari-nx: N&B sub_82527048, signature 0.92 (next 0.32)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D19E0, D3D_Lock2DSurface_hook);  // D3D_Lock2DSurface  // katamari-nx: N&B sub_82527108, signature 0.89 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D1A70, D3D_Lock3DSurface_hook);  // D3D_Lock3DSurface  // katamari-nx: N&B sub_82527198, signature 0.91 (next 0.73)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82527580, D3DArrayTexture_LockRect_hook);  // D3DArrayTexture_LockRect  // katamari-nx: not hooked (D3DArrayTexture_LockRect: a one-instruction thunk, not identifiable by signature)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261DEA0, D3DLineTexture_LockRect_hook);  // D3DLineTexture_LockRect  // katamari-nx: N&B sub_82527678, signature 1.00 (next 0.67)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E310, D3DSurface_LockRect_hook);  // D3DSurface_LockRect  // katamari-nx: N&B sub_82527918, signature 1.00 (next 0.86)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E378, D3DVolume_LockBox_hook);  // D3DVolume_LockBox  // katamari-nx: N&B sub_82527980, signature 1.00 (next 0.86)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82527670, D3D_Lock3DSurface_hook);  // D3D_Lock3DSurface_Thunk  // katamari-nx: not hooked (D3D_Lock3DSurface_Thunk: as above)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB550, D3DResource_AddRef_hook);  // D3DResource_AddRef  // katamari-nx: N&B sub_822048FC, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB5C8, D3DResource_Release_hook);  // D3DResource_Release  // katamari-nx: N&B sub_822046D0, signature 1.00 (next 0.78)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8254E5C0, D3DResource_GetType_hook);  // D3DResource_GetType  // katamari-nx: N&B sub_82203F6C, signature 1.00 (next 0.25)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E278, D3DSurface_GetDesc_hook);  // D3DSurface_GetDesc  // katamari-nx: N&B sub_8220415C, signature 1.00 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E330, D3DVolume_GetDesc_hook);  // D3DVolume_GetDesc  // katamari-nx: N&B sub_82527938, signature 1.00 (next 0.67)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261CFB0, Get2DSurfaceDesc);  // D3D_Get2DSurfaceDesc  // katamari-nx: N&B sub_822040D4, D3D_Get2DSurfaceDesc: sig 1.00 (the 3D form takes sub_8261D0B0 at 1.00)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82527598, Get2DSurfaceDesc);  // D3D_Get2DSurfaceDesc_Thunk  // katamari-nx: not hooked (D3D_Get2DSurfaceDesc_Thunk: as above)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261D0B0, Get3DSurfaceDesc);  // D3D_Get3DSurfaceDesc  // katamari-nx: N&B sub_825267A8, D3D_Get3DSurfaceDesc: sig 1.00  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_825275A0, Get3DSurfaceDesc);  // D3D_Get3DSurfaceDesc_Thunk  // katamari-nx: not hooked (D3D_Get3DSurfaceDesc_Thunk: as above)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261CBE8, LevelLayout_hook);  // D3D_GetLevelLayout  // katamari-nx: N&B sub_82203B58, signature 0.80 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D1458, SubresourceLayout_hook);  // D3D_GetSubresourceLayout  // katamari-nx: N&B sub_825268A8, signature 0.88 (next 0.43)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261DDD8, D3DBaseTexture_GetLevelCount_hook);  // D3DBaseTexture_GetLevelCount  // katamari-nx: N&B sub_8234A3E8, signature 1.00 (next 0.46)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82527588, D3DArrayTexture_GetArraySize_hook);  // D3DArrayTexture_GetArraySize  // katamari-nx: not hooked (D3DArrayTexture_GetArraySize: no counterpart (sig 0.33))
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C440, D3DArrayTexture_UnlockRect_hook);  // D3DArrayTexture_UnlockRect  // katamari-nx: N&B sub_825274B0, signature 1.00 (next 0.81)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82622FA8, D3DConstantBuffer_Unlock_hook);  // D3DConstantBuffer_Unlock  // katamari-nx: N&B sub_82237D70, signature 1.00 (next 0.72)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261DDE8, D3DTexture_GetSurfaceLevel_hook);  // D3DTexture_GetSurfaceLevel  // katamari-nx: N&B sub_82204988, D3DTexture_GetSurfaceLevel: (texture, level, out), frame 176; the three getters read in the image  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261DEB8, D3DCubeTexture_GetCubeMapSurface_hook);  // D3DCubeTexture_GetCubeMapSurface  // katamari-nx: N&B sub_825274C8, D3DCubeTexture_GetCubeMapSurface: keeps a third argument (mr r28,r5: the face), frame 192  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261DF80, D3DVolumeTexture_GetVolumeLevel_hook);  // D3DVolumeTexture_GetVolumeLevel  // katamari-nx: N&B sub_825275A8, D3DVolumeTexture_GetVolumeLevel: sig 0.75/0.65, the third of the three  // theft4: not hooked on GTA IV (Katamari's address)
 BANJO_RENUT_UNHOOKED_HOOK(sub_824DB698, D3DDevice_CreateVertexBuffer_hook);  // D3DDevice_CreateVertexBuffer  // katamari-nx: N&B sub_8263D520, signature 0.89 (next 0.64)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB7C0, D3DDevice_CreateIndexBuffer_hook);  // D3DDevice_CreateIndexBuffer  // katamari-nx: N&B sub_8263D648, signature 0.88 (next 0.64)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D22D8, D3DDevice_CreateTexture_hook);  // D3DDevice_CreateTexture  // katamari-nx: N&B sub_8263EA68, signature 0.89 (next 0.38)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D1B18, SetTextureHeader_hook);  // D3D_SetTextureHeader  // katamari-nx: N&B sub_8225C878, signature 0.91 (next 0.25)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D09C8, FindTextureSize_hook);  // D3D_FindTextureSize  // katamari-nx: N&B sub_82255DC0, signature 0.98 (next 0.45)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0820, GetMaxMipLevels_hook);  // D3D_GetMaxMipLevels  // katamari-nx: N&B sub_8263DC20, signature 1.00 (next 0.21)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0650, GetTextureDimensions_hook);  // D3D_GetTextureDimensions  // katamari-nx: N&B sub_821D7010, signature 1.00 (next 0.23)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263DCA8, GetGpuTextureDimensions_hook);  // D3D_GetGpuTextureDimensions  // katamari-nx: not hooked (D3D_GetGpuTextureDimensions: its best match sub_824D0650 is GetTextureDimensions' (1.00))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0788, BlockSizeOfGpuFormat_hook);  // D3D_BlockSizeOfGpuFormat  // katamari-nx: N&B sub_821D70A8, signature 1.00 (next 0.26)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D08A8, AlignTextureDimensions_hook);  // D3D_AlignTextureDimensions  // katamari-nx: N&B sub_821D7140, signature 1.00 (next 0.29)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0D38, GetMipTailLevelOffsetCoords_hook);  // D3D_GetMipTailLevelOffsetCoords  // katamari-nx: N&B sub_8263DD48, signature 0.95 (next 0.28)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB7C0, D3DDevice_CreateIndexBuffer_hook);  // D3DDevice_CreateIndexBuffer  // katamari-nx: N&B sub_8269AF18, signature 0.88 (next 0.64)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261E030, D3DDevice_CreateTexture_hook);  // D3DDevice_CreateTexture  // katamari-nx: N&B sub_82527690, signature 0.89 (next 0.38)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261D870, SetTextureHeader_hook);  // D3D_SetTextureHeader  // katamari-nx: N&B sub_822D5738, signature 0.91 (next 0.25)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C720, FindTextureSize_hook);  // D3D_FindTextureSize  // katamari-nx: N&B sub_82208490, signature 0.98 (next 0.45)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C578, GetMaxMipLevels_hook);  // D3D_GetMaxMipLevels  // katamari-nx: N&B sub_82683080, signature 1.00 (next 0.21)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C3A8, GetTextureDimensions_hook);  // D3D_GetTextureDimensions  // katamari-nx: N&B sub_82203908, signature 1.00 (next 0.23)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82683108, GetGpuTextureDimensions_hook);  // D3D_GetGpuTextureDimensions  // katamari-nx: not hooked (D3D_GetGpuTextureDimensions: its best match sub_8261C3A8 is GetTextureDimensions' (1.00))
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C4E0, BlockSizeOfGpuFormat_hook);  // D3D_BlockSizeOfGpuFormat  // katamari-nx: N&B sub_822039A0, signature 1.00 (next 0.26)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261C600, AlignTextureDimensions_hook);  // D3D_AlignTextureDimensions  // katamari-nx: N&B sub_82203A38, signature 1.00 (next 0.29)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_8261CA90, GetMipTailLevelOffsetCoords_hook);  // D3D_GetMipTailLevelOffsetCoords  // katamari-nx: N&B sub_8263DD48, signature 0.95 (next 0.28)  // theft4: not hooked on GTA IV (Katamari's address)
 
 // theft4 (2026-11-12, docs/switch-port/20 U4b): GTA IV's resources are its own Direct3D's (the working renderer, runs
 // 66-72). The one hook is the teardown: the host objects attached to the resource go after the work queued before that
 // uses them, then GTA IV's own D3DResource_Destroy waits for the resource's fence (through the hooked BlockOnFence: the
 // render thread is then past it) and frees it.
-// void D3DResource_Destroy(D3DResource*) [sub_829D8D40; its only caller is D3DResource_Release, sub_829D92E8]
-BANJO_RENUT_HOOK_RAW(sub_829D8D40) {
+// void D3DResource_Destroy(D3DResource*) [sub_82A4A1E0; its only caller is D3DResource_Release, sub_82A4A788]
+BANJO_RENUT_HOOK_RAW(sub_82A4A1E0) {
   const u32 resource = ctx.r3.u32;
   render_thread::Queue([resource] {
     ReleaseHostSurfaceLocked(resource);
@@ -1865,5 +1961,5 @@ BANJO_RENUT_HOOK_RAW(sub_829D8D40) {
     ReleaseGuestDeclarationLocked(resource);
   });
   ForgetInPlaceShader(resource);  // renut-ultimate port 138 (blur-nx's #13 fix): after the item above is queued
-  __imp__sub_829D8D40(ctx, base);
+  __imp__sub_82A4A1E0(ctx, base);
 }

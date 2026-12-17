@@ -53,7 +53,7 @@ inline bool RowSilent(const uint8_t* p, uint32_t n) {
   return true;
 }
 
-// XAudio's channel mix (sub_8216DBB0): 256 samples, the gain of vector k of block b is g0 + k*sv + b*4*sv (four lanes:
+// XAudio's channel mix (sub_82199BC8): 256 samples, the gain of vector k of block b is g0 + k*sv + b*4*sv (four lanes:
 // the four samples of the vector). Its largest |gain| over the 256 samples is at one end of the ramp: the first
 // vector's lanes or the last one's (g0 + 63*sv).
 inline float RampPeak(const float g0[4], const float sv[4]) {
@@ -66,7 +66,7 @@ inline float RampPeak(const float g0[4], const float sv[4]) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// sub_828C7848: GTA IV's multichannel biquad (transposed direct form II, one stage or two of the same coefficients),
+// sub_82936CE0: GTA IV's multichannel biquad (transposed direct form II, one stage or two of the same coefficients),
 // 256 samples of each channel in place, the output times a gain; the recursion runs on the unscaled values. Per sample:
 //   y = x*b0 + s1;  s1 = (x*b1 - y*a1) + s2;  s2 = x*b2 - y*a2;  (stage 2 the same on y, states t1 t2);  out = y*gain
 // with the original's own fused operations (fmadds, and fmsubs after an fmuls: x*b1 - round(y*a1)).
@@ -138,7 +138,7 @@ inline void McBiquad4(uint8_t* const rows[4], float st[4][4], const McCoef& c) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// sub_828C3AA0: GTA IV's waveshaper, its table form (the curve form calls a guest function: the native declines it).
+// sub_82932F20: GTA IV's waveshaper, its table form (the curve form calls a guest function: the native declines it).
 // Per sample: x = gain*in; x clamped (below lo -> lo_to, above hi -> hi, the original's two fsel); v = (x + bias) *
 // scale; i = trunc(v); y = table[i] + (table[i+1] - table[i]) * (v - i); out = ((y - x) * mix + x) * out_gain.
 struct Shaper {
@@ -174,7 +174,7 @@ inline bool ShapeRow(const Shaper& p, uint8_t* row, bool skip_silent) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// sub_82188C28: XAudio's 16-bit mono resampler (linear interpolation, a 32.32 fixed-point position) with a gain ramp,
+// sub_821B0310: XAudio's 16-bit mono resampler (linear interpolation, a 32.32 fixed-point position) with a gain ramp,
 // eight output samples a block. Sample n: pos = pos0 + n*step; s0, s1 the int16 at pos>>32 and the next (scaled 2^-15);
 // f = (low 32 bits of pos >> 1) * 2^-31; g = g0 + n*gstep; out = (s1 - s0) * (f*g) + s0*g. The original builds each
 // block's eight int16 one at a time with shifts of a vector register; here they are gathered and the arithmetic is four
@@ -214,9 +214,9 @@ inline void Resample(const uint8_t* src, uint64_t pos0, uint64_t step, float g0,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// U23: sub_828C2D28, GTA IV's voice filter: one 256-sample row in place through up to four transposed direct form II
+// U23: sub_829321A0, GTA IV's voice filter: one 256-sample row in place through up to four transposed direct form II
 // biquads in series, the low-pass pair (stages A, B: one set of coefficients) then the high-pass pair (C, D: another).
-// Each stage as sub_828C7848's (and as the original orders it, read from its listing):
+// Each stage as sub_82936CE0's (and as the original orders it, read from its listing):
 //   y = x*b0 + s1 (fmadds);  s1 = (x*b1 - round(y*a1)) + s2 (fmuls, fmsubs, fadds);  s2 = x*b2 - round(y*a2)
 // The original runs the stages one after another for each sample: one long serial chain (~128 cycles a sample on the
 // A57, U18's samples: 16 % of the mixer). Here the stages are a pipeline, one a NEON lane: at step t lane k runs its
@@ -283,7 +283,7 @@ inline void VoiceFilterRow(uint8_t* row, const VfStage stage[4], float st[4][2])
   for (uint32_t k = 0; k < depth; ++k) st[k][0] = l1[k], st[k][1] = l2[k];
 }
 
-// XAudio's helper sub_829939A0 (u64 -> double by its bits, truncating): the bits it leaves in r3 and the value in f1.
+// XAudio's helper sub_82A04550 (u64 -> double by its bits, truncating): the bits it leaves in r3 and the value in f1.
 inline uint64_t U64ToDoubleBits(uint64_t v) {
   if (v == 0) return 0;
   const int lz = __builtin_clzll(v);

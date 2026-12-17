@@ -142,7 +142,7 @@ void SetBlendAlphaField(Device d, u32 value, u32 shift, u32 width) {
 
 void RsNone(Device, u32) {}
 
-void RsZEnable(Device d, u32 v) {  // 0x82635740
+void RsZEnable(Device d, u32 v) {  // 0x82693060
   d.SetW(kZEnable, v);
   if (!d.W(off::DepthStencil))
     v = 0;
@@ -153,7 +153,7 @@ void RsZFunc(Device d, u32 v) {  // 0x821CB040
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 4, 3));
   d.Dirty(kPendingStates, 0x800 | 0x20000);
 }
-void RsZWriteEnable(Device d, u32 v) {  // 0x82635780
+void RsZWriteEnable(Device d, u32 v) {  // 0x826930A0
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 2, 1));
   d.Dirty(kPendingStates, 0x800);
 }
@@ -181,44 +181,44 @@ void RsSeparateAlphaBlendEnable(Device d, u32 v) {  // 0x821F96C0
     control = 0x10001;
   StoreBlendControl(d, control, true);
 }
-void RsBlendFactor(Device d, u32 v) {  // 0x8223D118
+void RsBlendFactor(Device d, u32 v) {  // 0x822F9368
   d.SetF(0x28E8, float(v & 0xFF) * kInv255);           // blue
   d.SetF(0x28E4, float((v >> 8) & 0xFF) * kInv255);    // green
   d.SetF(0x28E0, float((v >> 16) & 0xFF) * kInv255);   // red
   d.SetF(0x28EC, float(v >> 24) * kInv255);            // alpha
   d.Dirty(kPendingStates, u64(0xF) << 33);
 }
-void RsSrcBlend(Device d, u32 v) {  // 0x821FF1D0
+void RsSrcBlend(Device d, u32 v) {  // 0x82282070
   SetBlendColorField(d, v, 0, 5);
 }
-void RsDestBlend(Device d, u32 v) {  // 0x821FF8D8
+void RsDestBlend(Device d, u32 v) {  // 0x82282778
   SetBlendColorField(d, v, 8, 5);
 }
-void RsBlendOp(Device d, u32 v) {  // 0x821F54F0
+void RsBlendOp(Device d, u32 v) {  // 0x823133A8
   SetBlendColorField(d, v, 5, 3);
 }
-void RsSrcBlendAlpha(Device d, u32 v) {  // 0x82235CD8
+void RsSrcBlendAlpha(Device d, u32 v) {  // 0x822F1F10
   SetBlendAlphaField(d, v, 16, 5);
 }
-void RsDestBlendAlpha(Device d, u32 v) {  // 0x821EFB00
+void RsDestBlendAlpha(Device d, u32 v) {  // 0x8230D750
   SetBlendAlphaField(d, v, 24, 5);
 }
-void RsBlendOpAlpha(Device d, u32 v) {  // 0x821EE830
+void RsBlendOpAlpha(Device d, u32 v) {  // 0x822B7BC0
   SetBlendAlphaField(d, v, 21, 3);
 }
-void RsAlphaTestEnable(Device d, u32 v) {  // 0x82635498
+void RsAlphaTestEnable(Device d, u32 v) {  // 0x82692DB8
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 3, 1));
   d.Dirty(kPendingStates, 0x200 | 0x40000);
 }
-void RsAlphaRef(Device d, u32 v) {  // 0x82635550
+void RsAlphaRef(Device d, u32 v) {  // 0x82692E70
   d.SetF(0x2904, float(v) * kInv255);
   d.Dirty(kPendingStates, 0x8000000);
 }
-void RsAlphaFunc(Device d, u32 v) {  // 0x826355B8
+void RsAlphaFunc(Device d, u32 v) {  // 0x82692ED8
   d.SetW(off::ColorControl, (d.W(off::ColorControl) & ~7u) | (v & 7));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsStencilEnable(Device d, u32 v) {  // 0x826357C0
+void RsStencilEnable(Device d, u32 v) {  // 0x826930E0
   d.SetW(kStencilEnable, v);
   if (!d.W(off::DepthStencil))
     v = 0;
@@ -232,31 +232,31 @@ void RsDepthControlField(Device d, u32 v) {
   d.Dirty(kPendingStates, Bits);
 }
 
-void RsTwoSidedStencilMode(Device d, u32 v) {  // 0x82635800
+void RsTwoSidedStencilMode(Device d, u32 v) {  // 0x82693120
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 7, 1));
   d.Dirty(kPendingStates, 0x800 | 0x20000);
 }
-void RsStencilRef(Device d, u32 v) {  // 0x826359D8
+void RsStencilRef(Device d, u32 v) {  // 0x826932F8
   d.SetB(0x2903, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsStencilMask(Device d, u32 v) {  // 0x826359F8
+void RsStencilMask(Device d, u32 v) {  // 0x82693318
   d.SetB(0x2902, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsStencilWriteMask(Device d, u32 v) {  // 0x82635A18
+void RsStencilWriteMask(Device d, u32 v) {  // 0x82693338
   d.SetB(0x2901, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsCCWStencilRef(Device d, u32 v) {  // 0x82635A38
+void RsCCWStencilRef(Device d, u32 v) {  // 0x82693358
   d.SetB(0x28FF, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
-void RsCCWStencilMask(Device d, u32 v) {  // 0x82635A58
+void RsCCWStencilMask(Device d, u32 v) {  // 0x82693378
   d.SetB(0x28FE, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
-void RsCCWStencilWriteMask(Device d, u32 v) {  // 0x82635A78
+void RsCCWStencilWriteMask(Device d, u32 v) {  // 0x82693398
   d.SetB(0x28FD, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
@@ -265,19 +265,19 @@ void RsClipPlaneEnable(Device d, u32 v) {  // 0x8225D188
   d.SetW(0x28B4, v ? 0x1000u : 0u);
   d.Dirty(kPendingStates, 0x80 | Bit(44));
 }
-void RsPointSize(Device d, u32 v) {  // 0x82635CC0
+void RsPointSize(Device d, u32 v) {  // 0x828557D0
   d.SetW(kPointSize, v);
   const u16 size = u16(TruncateToI32(AsFloat(v) * 8.0f));
   d.SetH(0x2966, size);
   d.SetH(0x2964, size);
   d.Dirty(kPendingFetch, Bit(54));
 }
-void RsPointSizeMin(Device d, u32 v) {  // 0x82635D20
+void RsPointSizeMin(Device d, u32 v) {  // 0x826935F0
   d.SetW(kPointSizeMin, v);
   d.SetH(0x296A, u16(TruncateToI32(AsFloat(v) * 16.0f)));
   d.Dirty(kPendingFetch, Bit(53));
 }
-void RsPointSpriteEnable(Device d, u32 v) {  // 0x82635CB0
+void RsPointSpriteEnable(Device d, u32 v) {  // 0x828557C0
   d.SetW(kPointSpriteEnable, v);
 }
 void RsPointSizeMax(Device d, u32 v) {  // 0x822371C0
@@ -285,20 +285,20 @@ void RsPointSizeMax(Device d, u32 v) {  // 0x822371C0
   d.SetH(0x2968, u16(TruncateToI32(AsFloat(v) * 16.0f)));
   d.Dirty(kPendingFetch, Bit(53));
 }
-void RsMultiSampleAntiAlias(Device d, u32 v) {  // 0x82635B98
+void RsMultiSampleAntiAlias(Device d, u32 v) {  // 0x826934B8
   d.SetW(off::ModeControl, Insert(d.W(off::ModeControl), v, 15, 1));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsMultiSampleMask(Device d, u32 v) {  // 0x82635BC8
+void RsMultiSampleMask(Device d, u32 v) {  // 0x826934E8
   d.SetW(0x2A00, v & 0xFFFF);
   d.Dirty(kPendingMisc, 0x80000);
 }
-void RsScissorTestEnable(Device d, u32 v) {  // 0x82635AA8
+void RsScissorTestEnable(Device d, u32 v) {  // 0x826933C8
   d.SetW(kScissorTestEnable, v);
   SetScissorRect(d, i32(d.W(off::ScissorRect)), i32(d.W(off::ScissorRect + 4)),
                  i32(d.W(off::ScissorRect + 8)), i32(d.W(off::ScissorRect + 12)));
 }
-void RsSlopeScaleDepthBias(Device d, u32 v) {  // 0x82635AC0
+void RsSlopeScaleDepthBias(Device d, u32 v) {  // 0x826933E0
   const float scale = AsFloat(v) * 16.0f;
   u32 mode = d.W(off::ModeControl);
   mode = Insert(mode, (scale != 0.0f || d.F(0x2A54) != 0.0f) ? 1 : 0, 11, 1);
@@ -324,7 +324,7 @@ void RsDepthBias(Device d, u32 v) {  // 0x821CAFA8
 }
 
 template <u32 Target>
-void RsColorWriteEnable(Device d, u32 v) {  // 0x821CAF70, 0x82635BF0, 0x82635C30, 0x82635C70
+void RsColorWriteEnable(Device d, u32 v) {  // 0x821CAF70, 0x82693510, 0x82693550, 0x82693590
   d.SetW(kColorWriteEnable + Target * 4, v);
   if (!d.W(off::RenderTargets + Target * 4))
     v = 0;
@@ -332,15 +332,15 @@ void RsColorWriteEnable(Device d, u32 v) {  // 0x821CAF70, 0x82635BF0, 0x82635C3
   d.Dirty(kPendingStates, Bit(37));
 }
 
-void RsTessellationMode(Device d, u32 v) {  // 0x826363C8
+void RsTessellationMode(Device d, u32 v) {  // 0x82693C98
   d.SetW(0x2978, (d.W(0x2978) & ~3u) | (v & 3));
   d.Dirty(kPendingFetch, Bit(49));
 }
-void RsMinTessellationLevel(Device d, u32 v) {  // 0x82636358
+void RsMinTessellationLevel(Device d, u32 v) {  // 0x82693C28
   d.SetW(0x2980, v);
   d.Dirty(kPendingFetch, Bit(47));
 }
-void RsMaxTessellationLevel(Device d, u32 v) {  // 0x82636390
+void RsMaxTessellationLevel(Device d, u32 v) {  // 0x82693C60
   d.SetW(0x297C, v);
   d.Dirty(kPendingFetch, Bit(48));
 }
@@ -348,7 +348,7 @@ void RsMaxTessellationLevel(Device d, u32 v) {  // 0x82636390
 // Wrap0-7 in PA_SU_WRAPPING0 (0x292C), Wrap8-15 in WRAPPING1 (0x2930). The
 // first of each word ORs the value in unmasked, as N&B's code does.
 template <u32 Index>
-void RsWrap(Device d, u32 v) {  // 0x82635D88 + ...
+void RsWrap(Device d, u32 v) {  // 0x82693658 + ...
   constexpr u32 kWord = Index < 8 ? 0x292C : 0x2930;
   constexpr u32 kShift = (Index % 8) * 4;
   u32 word = d.W(kWord);
@@ -362,7 +362,7 @@ void RsWrap(Device d, u32 v) {  // 0x82635D88 + ...
   d.Dirty(kPendingStates, Index < 8 ? 0x2000 : 0x1000);
 }
 
-void RsViewportEnable(Device d, u32 v) {  // 0x821D53E8
+void RsViewportEnable(Device d, u32 v) {  // 0x82201B64
   d.SetW(0x294C, v ? 0x43Fu : 0x400u);
   d.SetW(off::ClipControl, Insert(d.W(off::ClipControl), v ? 0 : 1, 16, 1));
   d.Dirty(kPendingStates, 0x20 | 0x80);
@@ -388,76 +388,76 @@ void ApplyHighPrecisionBlend(Device d, u32 slot, u32 enable) {
 }
 
 template <u32 Target>
-void RsHighPrecisionBlendEnable(Device d, u32 v) {  // 0x826360F8 + 0x98 * Target
+void RsHighPrecisionBlendEnable(Device d, u32 v) {  // 0x826939C8 + 0x98 * Target
   d.SetW(kHighPrecisionBlend + Target * 4, v);
   if (!d.W(off::RenderTargets + Target * 4))
     return;
   ApplyHighPrecisionBlend(d, Target ? Target + 1 : 0, v);
 }
 
-void RsHalfPixelOffset(Device d, u32 v) {  // 0x82636400
+void RsHalfPixelOffset(Device d, u32 v) {  // 0x82693CD0
   d.SetW(0x29C0, (d.W(0x29C0) & ~1u) | (v & 1));
   d.Dirty(kPendingMisc, Bit(35));
 }
-void RsPrimitiveResetEnable(Device d, u32 v) {  // 0x82636438
+void RsPrimitiveResetEnable(Device d, u32 v) {  // 0x82693D08
   d.SetW(off::ModeControl, Insert(d.W(off::ModeControl), v, 21, 1));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsPrimitiveResetIndex(Device d, u32 v) {  // 0x82636468
+void RsPrimitiveResetIndex(Device d, u32 v) {  // 0x82693D38
   d.SetW(0x28D8, v);
   d.Dirty(kPendingStates, Bit(38));
 }
-void RsAlphaToMaskEnable(Device d, u32 v) {  // 0x82636490
+void RsAlphaToMaskEnable(Device d, u32 v) {  // 0x82693D60
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 4, 1));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsAlphaToMaskOffsets(Device d, u32 v) {  // 0x826364C0
+void RsAlphaToMaskOffsets(Device d, u32 v) {  // 0x82693D90
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 24, 8));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsGuardBandX(Device d, u32 v) {  // 0x826364E8
+void RsGuardBandX(Device d, u32 v) {  // 0x82693DB8
   d.SetW(0x29CC, v);
   d.Dirty(kPendingMisc, Bit(32));
 }
-void RsGuardBandY(Device d, u32 v) {  // 0x82636518
+void RsGuardBandY(Device d, u32 v) {  // 0x82693DE8
   d.SetW(0x29C4, v);
   d.Dirty(kPendingMisc, Bit(34));
 }
-void RsDiscardBandX(Device d, u32 v) {  // 0x82636548
+void RsDiscardBandX(Device d, u32 v) {  // 0x82693E18
   d.SetW(0x29D0, v);
   d.Dirty(kPendingMisc, 0x80000000u);
 }
-void RsDiscardBandY(Device d, u32 v) {  // 0x82636570
+void RsDiscardBandY(Device d, u32 v) {  // 0x82693E40
   d.SetW(0x29C8, v);
   d.Dirty(kPendingMisc, Bit(33));
 }
-void RsHiStencilEnable(Device d, u32 v) {  // 0x826365E0
+void RsHiStencilEnable(Device d, u32 v) {  // 0x82693EB0
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 3, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilWriteEnable(Device d, u32 v) {  // 0x82636610
+void RsHiStencilWriteEnable(Device d, u32 v) {  // 0x82693EE0
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 2, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilFunc(Device d, u32 v) {  // 0x82636640
+void RsHiStencilFunc(Device d, u32 v) {  // 0x82693F10
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 5, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilRef(Device d, u32 v) {  // 0x82636670
+void RsHiStencilRef(Device d, u32 v) {  // 0x82693F40
   d.SetB(0x2942, u8(v));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsPresentInterval(Device d, u32 v) {  // 0x82636690
+void RsPresentInterval(Device d, u32 v) {  // 0x82693F60
   d.SetW(kPresentInterval, v);
 }
-void RsPresentImmediateThreshold(Device d, u32 v) {  // 0x826366A0
+void RsPresentImmediateThreshold(Device d, u32 v) {  // 0x82693F70
   d.SetW(kBlendFlags, Insert(d.W(kBlendFlags), v, 23, 7));
 }
-void RsHiZEnable(Device d, u32 v) {  // 0x826365A0
+void RsHiZEnable(Device d, u32 v) {  // 0x82693E70
   d.SetW(kBlendFlags, Insert(d.W(kBlendFlags), v, 20, 3));
   d.Dirty(kPendingStates, 0x20000);
 }
-void RsHiZWriteEnable(Device d, u32 v) {  // 0x82257938
+void RsHiZWriteEnable(Device d, u32 v) {  // 0x822D8FA0
   const u32 flags = Insert(d.W(kBlendFlags), v, 17, 3);
   d.SetW(kBlendFlags, flags);
   u64 predicated = d.Q(off::PredicatedPending2);
@@ -468,15 +468,15 @@ void RsHiZWriteEnable(Device d, u32 v) {  // 0x82257938
   d.SetQ(off::PredicatedPending2, predicated);
   d.Dirty(kPendingStates, 0x100);
 }
-void RsLastPixel(Device d, u32 v) {  // 0x82635660
+void RsLastPixel(Device d, u32 v) {  // 0x82692F80
   d.SetW(0x29B8, Insert(d.W(0x29B8), v, 10, 1));
   d.Dirty(kPendingMisc, Bit(37));
 }
-void RsLineWidth(Device d, u32 v) {  // 0x82635698
+void RsLineWidth(Device d, u32 v) {  // 0x82692FB8
   d.SetH(0x296E, u16(TruncateToI64(AsFloat(v) * 8.0f)));
   d.Dirty(kPendingFetch, Bit(52));
 }
-void RsBuffer2Frames(Device d, u32 v) {  // 0x82635710
+void RsBuffer2Frames(Device d, u32 v) {  // 0x82693030
   const u32 flags = d.W(kBehaviorFlags2);
   d.SetW(kBehaviorFlags2, v ? (flags | 1) : (flags & ~1u));
 }
@@ -581,16 +581,16 @@ void SsAddress(Device d, u32 s, u32 v, u32 shift) {
   d.SetW(Fetch(s, 0), Insert(d.W(Fetch(s, 0)), v, shift, 3));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsAddressU(Device d, u32 s, u32 v) {  // 0x8224B2C0
+void SsAddressU(Device d, u32 s, u32 v) {  // 0x8224E868
   SsAddress(d, s, v, 10);
 }
 void SsAddressV(Device d, u32 s, u32 v) {  // 0x821DB8C8
   SsAddress(d, s, v, 13);
 }
-void SsAddressW(Device d, u32 s, u32 v) {  // 0x82636C30
+void SsAddressW(Device d, u32 s, u32 v) {  // 0x82694500
   SsAddress(d, s, v, 16);
 }
-void SsBorderColor(Device d, u32 s, u32 v) {  // 0x82636B90
+void SsBorderColor(Device d, u32 s, u32 v) {  // 0x82694460
   d.SetW(Fetch(s, 5), (d.W(Fetch(s, 5)) & ~3u) | (v ? 1u : 0u));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
@@ -612,7 +612,7 @@ struct SsFilterMemo {
   bool valid = false;
 };
 SsFilterMemo g_ssfilter_memo[kTouchSlots][2][26];
-void SsFilter(Device d, u32 s, u32 v, bool mag) {  // 0x821FE308 / 0x821FE3D0
+void SsFilter(Device d, u32 s, u32 v, bool mag) {  // 0x822811A8 / 0x82281270
   const bool memo_on = ::ssasr::host50::On(::ssasr::host50::N(61)) && d.slot - 1 < kTouchSlots - 1 && s < 26;  // (a slot of its own)
   SsFilterMemo *memo = memo_on ? &g_ssfilter_memo[d.slot][mag ? 1 : 0][s] : nullptr;
   if (memo && memo->valid && memo->v == v && memo->dword4 == d.W(Fetch(s, 4)) && memo->dword3 == d.W(Fetch(s, 3)) &&
@@ -694,7 +694,7 @@ void SsMipFilter(Device d, u32 s, u32 v) {  // 0x8225D108
   d.SetW(Fetch(s, 3), Insert(d.W(Fetch(s, 3)), v, 23, 2));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsMipMapLodBias(Device d, u32 s, u32 v) {  // 0x82636A58
+void SsMipMapLodBias(Device d, u32 s, u32 v) {  // 0x82694328
   const u32 bias = u32(TruncateToI64(AsFloat(v) * 32.0f));
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), bias, 12, 10));
   d.Dirty(kPendingFetch, FetchBit(s));
@@ -711,7 +711,7 @@ void SsMaxMipLevel(Device d, u32 s, u32 v) {  // 0x821FE6D8
   }
   d.SetB(kMaxMipLevel + s, u8(v));
 }
-void SsMinMipLevel(Device d, u32 s, u32 v) {  // 0x82636B10
+void SsMinMipLevel(Device d, u32 s, u32 v) {  // 0x826943E0
   if (const u32 texture = d.W(off::Textures + s * 4)) {
     const auto *format = GuestPtr<const be_u32>(texture + 0x2C);
     u32 level = format ? Extract(*format, 6, 4) : 0;
@@ -722,7 +722,7 @@ void SsMinMipLevel(Device d, u32 s, u32 v) {  // 0x82636B10
   }
   d.SetB(kMinMipLevel + s, u8(v));
 }
-void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // 0x82636938
+void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // 0x82694208
   const u32 dword4 = d.W(Fetch(s, 4));
   if ((dword4 & 0x800) || (dword4 & 0x400)) {
     d.SetW(Fetch(s, 3), Insert(d.W(Fetch(s, 3)), kAnisoFilter[v % kAnisoFilter.size()], 25, 3));
@@ -732,7 +732,7 @@ void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // 0x82636938
 }
 // MagFilterZ / MinFilterZ / SeparateZFilterEnable: bits 0 / 1 / 2 of the
 // sampler's Z filter state, then the fetch constant's Z filter.
-void SsZFilterState(Device d, u32 s, u32 v, u32 bit) {  // 0x826367D8 / 0x826366F8 / 0x82636890
+void SsZFilterState(Device d, u32 s, u32 v, u32 bit) {  // 0x826940A8 / 0x82693FC8 / 0x82694160
   const u8 z_state = u8((d.B(kZFilter + s) & ~(1u << bit)) | (v << bit));
   const u32 dword3 = d.W(Fetch(s, 3));
   d.SetW(Fetch(s, 4), (d.W(Fetch(s, 4)) & ~3u) | ZFilterBits(dword3, z_state));
@@ -748,28 +748,28 @@ void SsMinFilterZ(Device d, u32 s, u32 v) {
 void SsSeparateZFilterEnable(Device d, u32 s, u32 v) {
   SsZFilterState(d, s, v, 2);
 }
-void SsTrilinearThreshold(Device d, u32 s, u32 v) {  // 0x82636C80
+void SsTrilinearThreshold(Device d, u32 s, u32 v) {  // 0x82694550
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), v, 3, 2));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsAnisotropyBias(Device d, u32 s, u32 v) {  // 0x826369B0
+void SsAnisotropyBias(Device d, u32 s, u32 v) {  // 0x82694280
   const u32 bias = u32(TruncateToI64(AsFloat(v) * -8.0f));
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), bias, 5, 4));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsHGradientExpBias(Device d, u32 s, u32 v) {  // 0x82636CD8
+void SsHGradientExpBias(Device d, u32 s, u32 v) {  // 0x826945A8
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), v, 22, 5));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsVGradientExpBias(Device d, u32 s, u32 v) {  // 0x82636D30
+void SsVGradientExpBias(Device d, u32 s, u32 v) {  // 0x82694600
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), v, 27, 5));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsWhiteBorderColorW(Device d, u32 s, u32 v) {  // 0x82636D88
+void SsWhiteBorderColorW(Device d, u32 s, u32 v) {  // 0x82694658
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), v, 2, 1));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsPointBorderEnable(Device d, u32 s, u32 v) {  // 0x82636DE0
+void SsPointBorderEnable(Device d, u32 s, u32 v) {  // 0x826946B0
   d.SetW(Fetch(s, 1), Insert(d.W(Fetch(s, 1)), v ? 0 : 1, 11, 1));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
@@ -975,13 +975,13 @@ template void SetSamplerStateFixed<17>(Device, u32, u32);
 template void SetSamplerStateFixed<18>(Device, u32, u32);
 template void SetSamplerStateFixed<19>(Device, u32, u32);
 
-// The getters (0x82635478-0x82636E40), each a read of the state's storage.
+// The getters (0x82692D98-0x82694710), each a read of the state's storage.
 // Entries 0-9 of the table share a getter returning 0.
 u32 GetRenderState(Device d, u32 state) {
   if (!d)
     return 0;
   auto bits = [&d](u32 offset, u32 shift, u32 width) { return Extract(d.W(offset), shift, width); };
-  // A [0, 1] float as a byte: fmadds by 255 and 0.5 (flt_821258F4, flt_82000C74), fctidz.
+  // A [0, 1] float as a byte: fmadds by 255 and 0.5 (flt_82146EE4, flt_8200116C), fctidz.
   auto byte = [](float v) { return u32(TruncateToI64(std::fma(v, 255.0f, 0.5f))); };
   switch (state) {
     case 10: return d.W(kZEnable);
@@ -991,7 +991,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 14: return bits(off::ModeControl, 0, 3);    // CullMode
     case 15: return d.W(kBlendFlags) >> 31;          // AlphaBlendEnable
     case 16: return bits(kBlendFlags, 30, 1);        // SeparateAlphaBlendEnable
-    case 17: {  // BlendFactor (sub_826355E8): ARGB from the RGBA floats
+    case 17: {  // BlendFactor (sub_82692F08): ARGB from the RGBA floats
       const u32 r = byte(d.F(0x28E0)), g = byte(d.F(0x28E4)), b = byte(d.F(0x28E8));
       const u32 a = byte(d.F(0x28EC));
       return (a << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
@@ -1003,7 +1003,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 22: return bits(kBlendState, 24, 5);        // DestBlendAlpha
     case 23: return bits(kBlendState, 21, 3);        // BlendOpAlpha
     case 24: return bits(off::ColorControl, 3, 1);   // AlphaTestEnable
-    case 25: return byte(d.F(0x2904));               // AlphaRef (sub_82635588)
+    case 25: return byte(d.F(0x2904));               // AlphaRef (sub_82692EA8)
     case 26: return bits(off::ColorControl, 0, 3);   // AlphaFunc
     case 27: return d.W(kStencilEnable);
     case 28: return bits(off::DepthControl, 7, 1);   // TwoSidedStencilMode
@@ -1057,7 +1057,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 96: return bits(kBlendFlags, 20, 3);        // HiZEnable
     case 97: return bits(kBlendFlags, 17, 3);        // HiZWriteEnable
     case 98: return bits(0x29B8, 10, 1);             // LastPixel
-    case 99: return std::bit_cast<u32>(float(d.H(0x296E)) * 0.125f);  // LineWidth (sub_826356D8)
+    case 99: return std::bit_cast<u32>(float(d.H(0x296E)) * 0.125f);  // LineWidth (sub_82692FF8)
     case 100: return bits(kBehaviorFlags2, 0, 1);    // Buffer2Frames
     default:
       if (state >= 60 && state <= 75) {  // Wrap0-15, a nibble each
@@ -1091,7 +1091,7 @@ u32 GetSamplerState(Device d, u32 s, u32 state) {
     case 12: return (d.B(kZFilter + s) >> 2) & 1;    // SeparateZFilterEnable
     case 13: return d.B(kMinMipLevel + s);
     case 14: return Extract(fetch(5), 3, 2);         // TrilinearThreshold
-    case 15:                                         // AnisotropyBias (sub_82636A10): -signed 4 bits / 8
+    case 15:                                         // AnisotropyBias (sub_826942E0): -signed 4 bits / 8
       return std::bit_cast<u32>(-(float(i32(fetch(5) << 23) >> 28) * 0.125f));
     case 16: return u32(i32(fetch(4) << 5) >> 27);   // HGradientExpBias
     case 17: return u32(i32(fetch(4)) >> 27);        // VGradientExpBias
@@ -1146,17 +1146,126 @@ void TagResourceFence(Device device, u32 resource, bool read_fence) {
   // buffers run on the host (command_buffers.h), so the list is left out.
 }
 
+}  // namespace renut::gpu::native
+REXCVAR_DECLARE(bool, renut_header_prefetch_ahead);  // (defined with renut_stream_prev_prefetch, below)
+REXCVAR_DECLARE(bool, renut_stream_prev_prefetch);
+REXCVAR_DECLARE(bool, renut_set_texture_batch);
+REXCVAR_DECLARE(bool, renut_setter_hot_line);
+REXCVAR_DECLARE(bool, renut_setter_device_cached);
+namespace banjo::renut_gpu {
+extern int g_ab_off_plain;
+}  // namespace banjo::renut_gpu
+namespace renut::gpu::native {
+// pgr4-nx (2026-12-10, the game thread's host code; renut_header_prefetch_ahead, A/B 598). The census of e147c on the
+// line: SetTexture 104,500 calls a second at 206 ns, SetStreamSource 98,000 at 193 ns: each waits on one guest header
+// line from memory (the texture's or buffer's header, read to build its fetch words; SetIndices waits on the previous
+// index buffer's, for its fence). With ~1 us of game code between two setter calls, a header asked for one call ahead
+// lands in time. Which one: a frame repeats the last one's draws, and so its setters' headers, in order. Each such call
+// on the drawing device notes the header line it reads (a frame's list; the last frame's kept), finds itself in the
+// last frame's list (where the last call left off, or a few entries either way), and asks for the next entry's header.
+// A hint only (prfm): a wrong guess fetches a line nobody reads. The lists change places at the Swap (HeaderSeqFrame).
+// pgr4-nx (2026-12-11): the fields every call reads first on the struct's first line, with the setters' switches set
+// once a frame (RefreshSetterLatches, at the Swap: the A/B words of 595, 598 and 607 and H72's item were read at every
+// call, each from a line of its own).
+struct alignas(64) HeaderSeq {
+  static constexpr u32 kMax = 16384;  // a frame's noted calls (~11,000 on the line)
+  u32 *cur = a, *prev = b;
+  u32 n = 0, prev_n = 0, at = 0;
+  int8_t prefetch = -1;       // renut_header_prefetch_ahead, less A/B 598's off half (-1: not set yet)
+  int8_t stream_prev = -1;    // renut_stream_prev_prefetch, less A/B 595's (SetStreamSource)
+  int8_t texture_batch = -1;  // renut_set_texture_batch, less A/B 607's (SetTexture)
+  int8_t h72 = -1;            // ssasr_renut_host50 H72 (SetTexture)
+  alignas(64) u32 a[kMax] = {};
+  u32 b[kMax] = {};
+};
+HeaderSeq g_header_seq;
+// pgr4-nx (2026-12-11, A/B 610; see SetterHot in d3d_native.h): the setter line, once a frame (the copies are kept by
+// SyncSetterHot at every write of their globals).
+void RefreshSetterHot() {
+  SetterHot &h = g_setter_hot;
+  SyncSetterHot();
+  h.fixed_states = ::ssasr::host50::On(11);
+  h.fixed_samplers = ::ssasr::host50::On(10);
+  h.on = REXCVAR_GET(renut_setter_hot_line) && banjo::renut_gpu::g_ab_off_plain != 610;
+  h.dev_on = REXCVAR_GET(renut_setter_device_cached) && banjo::renut_gpu::g_ab_off_plain != 612;
+}
+[[gnu::cold, gnu::noinline]] void RefreshSetterLatches() {
+  HeaderSeq &s = g_header_seq;
+  const int ab = banjo::renut_gpu::g_ab_off_plain;
+  s.prefetch = REXCVAR_GET(renut_header_prefetch_ahead) && ab != 598 ? 1 : 0;
+  s.stream_prev = REXCVAR_GET(renut_stream_prev_prefetch) && ab != 595 ? 1 : 0;
+  s.texture_batch = REXCVAR_GET(renut_set_texture_batch) && ab != 607 ? 1 : 0;
+  s.h72 = ::ssasr::host50::On(::ssasr::host50::H(72)) ? 1 : 0;
+  RefreshSetterHot();  // pgr4-nx (2026-12-11, A/B 610)
+}
+[[gnu::always_inline]] inline const HeaderSeq &SetterLatches() {
+  if (g_header_seq.prefetch < 0) [[unlikely]]
+    RefreshSetterLatches();
+  return g_header_seq;
+}
+[[gnu::always_inline]] inline void HeaderSeqNote(const Device &d, u32 va) {
+  if (d.slot < kTouchSlots)  // the drawing device only (a sink: no touch slot of its own)
+    return;
+  HeaderSeq &s = g_header_seq;
+  if (s.n < HeaderSeq::kMax) {
+    // pgr4-nx (2026-12-10): the two lists' lines 16 entries on asked for (the last frame's read in order, this one's
+    // written in order: e152's SetTexture waited on those loads at a new line every 16 calls).
+    __builtin_prefetch(s.cur + s.n + 16, 1);
+    __builtin_prefetch(s.prev + s.at + 16);
+    s.cur[s.n++] = va;
+  }
+  if (s.prefetch <= 0) {  // (A/B 598's off half folded in: RefreshSetterLatches)
+    if (s.prefetch == 0)
+      return;
+    RefreshSetterLatches();
+    if (!s.prefetch)
+      return;
+  }
+  u32 i = s.at;
+  if (i >= s.prev_n || s.prev[i] != va) {  // not where the last call left off: look a little either way
+    const u32 lo = i > 4 ? i - 4 : 0;
+    const u32 hi = i + 12 < s.prev_n ? i + 12 : s.prev_n;
+    u32 j = lo;
+    while (j < hi && s.prev[j] != va)
+      ++j;
+    if (j >= hi) {
+      s.at = i + 1;  // lost here: no guess this time
+      return;
+    }
+    i = j;
+  }
+  s.at = i + 1;
+  if (i + 1 < s.prev_n) {
+    if (const auto *next = GuestPtr<const u8>(s.prev[i + 1])) {
+      __builtin_prefetch(next);       // the fence words (+8) and a buffer's address words (+24)
+      __builtin_prefetch(next + 48);  // a texture's fetch words end at +52 (a header may cross a line)
+    }
+  }
+}
+void HeaderSeqFrame() {
+  HeaderSeq &s = g_header_seq;
+  u32 *const t = s.prev;
+  s.prev = s.cur;
+  s.cur = t;
+  s.prev_n = s.n;
+  s.n = 0;
+  s.at = 0;
+  RefreshSetterLatches();  // pgr4-nx (2026-12-11): the setters' switches, once a frame
+}
+
 // void D3DDevice_SetTexture(D3DDevice*, DWORD Sampler, D3DBaseTexture*,
-//     UINT64 PendingMask3) [0x821FE558]. The fetch constant takes the texture's
+//     UINT64 PendingMask3) [0x822813F8]. The fetch constant takes the texture's
 // header, keeping the sampler state bits; its mip range is narrowed by the
 // sampler's MaxMipLevel / MinMipLevel.
 [[gnu::hot]] void SetTexture(Device device, u32 sampler, u32 texture) {
   if (!device || sampler >= kTextureSamplers)
     return;
+  HeaderSeqNote(device, texture);  // pgr4-nx (2026-12-10, A/B 598)
+  const HeaderSeq &latch = SetterLatches();  // pgr4-nx (2026-12-11): H72's item and 607's switch, set once a frame
   const u32 previous = device.W(off::Textures + sampler * 4);
   // ssasr-nx (2026-11-27, batch 5 H72): the previous texture's header line asked for now (TagResourceFence reads and
   // may write its fence words at the end: a miss on a random header line, behind this one's own work).
-  if (previous && previous != texture && ::ssasr::host50::On(::ssasr::host50::H(72)))
+  if (previous && previous != texture && latch.h72 > 0)
     __builtin_prefetch(GuestPtr<const u8>(previous) + 8);
   if (const auto *header = GuestPtr<const be_u32>(texture)) {
     const u32 t0 = header[7];   // +0x1C, the header's fetch constant
@@ -1171,6 +1280,28 @@ void TagResourceFence(Device device, u32 resource, bool read_fence) {
     const u32 f4 = device.W(Fetch(sampler, 4));
     const u32 f5 = device.W(Fetch(sampler, 5));
     const u32 mip_base = (t5 & 0x1FFFFE00u) + (((t5 >> 20) + 0x200u) & 0x1000u);
+    if (latch.texture_batch > 0 && SetterField(g_setter_hot.touch_compare, g_touch_compare) &&
+        device.slot != SetterField(g_setter_hot.log_slot, g_log_slot)) {
+      // pgr4-nx (2026-12-11, A/B 607; see renut_set_texture_batch): the six final words, then one grouped write.
+      u32 dword4 = (t4 & 0x3FC) | (f4 & 0xFFFFFC03u);
+      u32 max_level = device.B(kMaxMipLevel + sampler);
+      if (Extract(t4, 2, 4) > max_level)
+        max_level = Extract(t4, 2, 4);
+      dword4 = Insert(dword4, max_level, 2, 4);
+      u32 min_level = device.B(kMinMipLevel + sampler);
+      const u32 texture_min = Extract(t4, 6, 4);  // (header[11], read above)
+      if (texture_min < min_level)
+        min_level = texture_min;
+      dword4 = Insert(dword4, min_level, 6, 4);
+      const u32 words[6] = {(t0 & ~0x3FFC00u) | (f0 & 0x3FFC00u), (GpuAddress(t1) & ~0x800u) | (f1 & 0x800u), t2,
+                            (t3 & ~0x7FF80000u) | (f3 & 0x7FF80000u), dword4, (mip_base & ~0x1FFu) | (f5 & 0x1FFu)};
+      device.SetWordsCompared(Fetch(sampler, 0), words);
+      device.Dirty(kPendingFetch, FetchBit(sampler));
+      device.SetW(off::Textures + sampler * 4, texture);
+      if (previous)
+        TagResourceFence(device, previous, false);
+      return;
+    }
     device.SetW(Fetch(sampler, 2), t2);
     u32 dword4 = (t4 & 0x3FC) | (f4 & 0xFFFFFC03u);
     device.SetW(Fetch(sampler, 4), dword4);
@@ -1204,11 +1335,67 @@ void TagResourceFence(Device device, u32 resource, bool read_fence) {
     TagResourceFence(device, previous, false);
 }
 
+}  // namespace renut::gpu::native
+namespace banjo::renut_gpu {
+extern int g_ab_off_plain;
+}  // namespace banjo::renut_gpu
+// pgr4-nx (2026-12-10, the game thread's host code; A/B 595): SetStreamSource waits on two guest header lines one after
+// the other, the new buffer's (its address words: 1.0 % of the main game thread on that load in e144) and then the
+// previous buffer's (TagResourceFence's fence words, 0.3 %). With another buffer before, that one's header line is asked
+// for first (a hint), so the two misses overlap. Read once into a plain flag (-1: not read yet), not a static's guard.
+REXCVAR_DEFINE_BOOL(renut_stream_prev_prefetch, true, "Renut",
+                    "Renut's renderer: SetStreamSource asks for the previous vertex buffer's header line before it "
+                    "reads the new one's, so the fence update's miss overlaps. A hint only. In-run A/B 595")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(renut_header_prefetch_ahead, true, "Renut",
+                    "Renut's renderer: each texture, vertex buffer and index buffer setter on the drawing device asks "
+                    "for the guest header the next such call will read, from the last frame's sequence of them. A hint "
+                    "only. In-run A/B 598")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// (pgr4-nx, 2026-12-10, A/B 600: the next call's previous resource's header asked for as well: e152's balanced A/B,
+// 39 pairs, main thread +0.016 ms (se 0.009): no gain, taken out.)
+// pgr4-nx (2026-12-11, the main game thread's host code; A/B 607): SetTexture set the sampler's six fetch words one
+// SetW at a time (seven calls: word 4 twice), each a compare, and for a changed word its chunk's mark, the chain
+// shadow's line asked for and the setter log's test, every one reloading the setters' globals after the store before
+// it (a byte store may alias them): ~1.2 % of e153's main thread on those lines in SetTexture. Now the six final words
+// are worked out first (word 4 once: its last value), compared as a group, the changed ones written, and their lines
+// marked once. The device ends the same; a line is marked only if a word in it changed (the old form also marked word
+// 4's line when its first, interim value differed and its final one did not: a compare of an unchanged chunk). With the
+// setter log on (the submit worker) or compare-on-set off: as before.
+// pgr4-nx (2026-12-11, A/B 612): e159's balanced A/B (08:11-08:30, 29 pairs): main thread +0.014 ms (se 0.009), no
+// gain (the touch map's and the guest base's lines were in the cache after all): off by default.
+REXCVAR_DEFINE_BOOL(renut_setter_device_cached, false, "Renut",
+                    "Renut's renderer: a setter hook on the drawing device takes its touch slot and bytes from the "
+                    "setter line (set at the delta chain's rebase), not from the touch map and the guest base. Off: "
+                    "looked up at every call, as before. In-run A/B 612")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(renut_setter_hot_line, true, "Renut",
+                    "Renut's renderer: the setters' switches and globals (compare-on-set, the delta chain's slots and "
+                    "shadow, the setter log's slot, the tags-apart flags, the render and sampler state hooks' items) "
+                    "read from one cache line. Off: each from its own place, as before. In-run A/B 610")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(renut_set_texture_batch, true, "Renut",
+                    "Renut's renderer: SetTexture works out the sampler's six fetch words first and writes the changed "
+                    "ones as a group, marking their lines once. Off: one compared write at a time, as before. In-run "
+                    "A/B 607")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+namespace renut::gpu::native {
+
 // void D3DDevice_SetStreamSource(D3DDevice*, UINT StreamNumber, D3DVertexBuffer*,
 //     UINT OffsetInBytes, UINT Stride, UINT64 PendingMask3) [0x821F9438]
 [[gnu::hot]] void SetStreamSource(Device device, u32 stream, u32 vertex_buffer, u32 offset, u32 stride) {
   if (!device || stream >= 16)
     return;
+  HeaderSeqNote(device, vertex_buffer);  // pgr4-nx (2026-12-10, A/B 598)
+  // pgr4-nx (2026-12-10, A/B 595): see renut_stream_prev_prefetch.
+  {
+    // (pgr4-nx, 2026-12-11: the key and A/B 595's half from the setters' line, set once a frame)
+    const bool v = SetterLatches().stream_prev > 0;
+    const u32 previous = device.W(off::StreamSources + stream * 4);
+    if (v && previous && previous != vertex_buffer)
+      if (const auto *prev = GuestPtr<const u8>(previous))
+        __builtin_prefetch(prev + 8);
+  }
   if (const auto *buffer = GuestPtr<const be_u32>(vertex_buffer)) {
     // Stream n is VertexFetch[17 - n], in fetch constant (95 - n) / 3.
     const u32 fetch = off::VertexFetch + (17 - stream) * 8;
@@ -1230,12 +1417,14 @@ void TagResourceFence(Device device, u32 resource, bool read_fence) {
 [[gnu::hot]] void SetIndices(Device device, u32 index_buffer) {
   if (!device)
     return;
-  if (const u32 previous = device.W(off::IndexBuffer))
+  const u32 previous = device.W(off::IndexBuffer);
+  HeaderSeqNote(device, previous);  // pgr4-nx (2026-12-10, A/B 598): the header it reads is the previous buffer's
+  if (previous)
     TagResourceFence(device, previous, false);
   device.SetW(off::IndexBuffer, index_buffer);
 }
 
-// void D3DDevice_SetVertexDeclaration(D3DDevice*, D3DVertexDeclaration*) [0x821D5060]
+// void D3DDevice_SetVertexDeclaration(D3DDevice*, D3DVertexDeclaration*) [0x822017D0]
 void SetVertexDeclaration(Device device, u32 declaration) {
   if (!device)
     return;
@@ -1243,7 +1432,7 @@ void SetVertexDeclaration(Device device, u32 declaration) {
   device.Dirty(kPendingStates, 0x80000);
 }
 
-// N&B's SetVertexShader/SetPixelShader (0x821F90D8 / 0x821F58A8) also bind
+// N&B's SetVertexShader/SetPixelShader (0x821F90D8 / 0x82313760) also bind
 // the shader's microcode and literal constants. The renderer's shaders are
 // records with recompiled code that carry their literals, so only the device
 // slot (and the bound-shader flag) is kept.
@@ -1281,7 +1470,7 @@ void UpdateTilePredicated(Device device) {
   device.SetB(off::Flags, u8((flags & 0xFE) | (predicated ? 1 : 0)));
 }
 
-// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [0x821F2368]: the
+// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [0x82310218]: the
 // window scissor is the rect (while ScissorTestEnable) within the viewport.
 void SetScissorRect(Device device, i32 left, i32 top, i32 right, i32 bottom) {
   if (!device)
@@ -1314,11 +1503,11 @@ void SetScissorRect(Device device, i32 left, i32 top, i32 right, i32 bottom) {
   br = Insert(br, u32(x2), 0, 15);
   device.SetW(off::WindowScissorTL, tl);
   device.SetW(off::WindowScissorBR, br);
-  // SetSurfaceClip (0x821F2460) then writes the clip into the ring only.
+  // SetSurfaceClip (0x82310310) then writes the clip into the ring only.
 }
 
 // D3D::SetViewport(D3DDevice*, float X, Y, Width, Height, MinZ, MaxZ)
-// [0x821F2110]: clamped to the bound surface (or the tiling extent), with
+// [0x8230FFC0]: clamped to the bound surface (or the tiling extent), with
 // the PA_CL_VPORT values; nothing without a target or depth surface.
 void SetViewport(Device device, float x, float y, float width, float height, float min_z,
                  float max_z) {
@@ -1374,7 +1563,7 @@ void SetViewport(Device device, float x, float y, float width, float height, flo
   device.Dirty(kPendingStates, 0x07E00000);
 }
 
-// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [0x821F2090]
+// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [0x8230FF40]
 void SetViewport(Device device, u32 viewport_va) {
   const auto *v = GuestPtr<const be_u32>(viewport_va);
   if (!v)
@@ -1402,7 +1591,7 @@ void SetSurfaceInfo(Device device, u32 surface) {
   SetViewport(device, 0.0f, 0.0f, 65535.0f, 65535.0f, 0.0f, 1.0f);  // unk_820018DC
 }
 
-// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [0x82248BD0]
+// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [0x821F91F8]
 void SetRenderTarget(Device device, u32 index, u32 surface) {
   if (!device || index >= 4)
     return;
@@ -1435,7 +1624,7 @@ void SetRenderTarget(Device device, u32 index, u32 surface) {
   device.Dirty(kPendingStates, Bit(37));
 }
 
-// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [0x82248FB0]
+// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [0x821F9630]
 void SetDepthStencilSurface(Device device, u32 surface) {
   if (!device)
     return;
@@ -1484,7 +1673,7 @@ void SetPredication(Device device, u32 mask) {
 }
 
 // void D3DDevice_SetCommandBufferPredication(D3DDevice*, DWORD TilePredication,
-//     DWORD RunPredication) [0x826411C0]
+//     DWORD RunPredication) [0x8267EBB0]
 void SetCommandBufferPredication(Device device, u32 tile_predication, u32 run_predication) {
   if (!device)
     return;
@@ -1505,7 +1694,7 @@ void SetCommandBufferPredication(Device device, u32 tile_predication, u32 run_pr
   device.SetW(off::RunPredication, run_predication);
 }
 
-// D3D::CleanupGprAllocationSetup (0x82637208): the state a GPR allocation
+// D3D::CleanupGprAllocationSetup (0x82694AD8): the state a GPR allocation
 // change invalidates.
 void CleanupGprAllocationSetup(Device device) {
   if (!device)
@@ -1522,7 +1711,7 @@ void CleanupGprAllocationSetup(Device device) {
 }
 
 // void D3DDevice_SetShaderGPRAllocation(D3DDevice*, DWORD Flags,
-//     DWORD VertexShaderCount, DWORD PixelShaderCount) [0x821EFD38]
+//     DWORD VertexShaderCount, DWORD PixelShaderCount) [0x8230D988]
 void SetShaderGPRAllocation(Device device, u32 flags, u32 vertex_count, u32 pixel_count) {
   if (!device)
     return;
@@ -1543,14 +1732,14 @@ void SetShaderGPRAllocation(Device device, u32 flags, u32 vertex_count, u32 pixe
 }
 
 // void D3DDevice_SetScreenExtentQueryMode(D3DDevice*, D3DSCREENEXTENTQUERYMODE)
-// [0x826414C0]
+// [0x8267EEB0]
 void SetScreenExtentQueryMode(Device device, u32 mode) {
   if (!device)
     return;
   device.SetW(kScreenExtentQueryMode, Insert(device.W(kScreenExtentQueryMode), mode, 12, 2));
 }
 
-// void D3DDevice_UnsetAll(D3DDevice*) [0x82634C10]: everything but the
+// void D3DDevice_UnsetAll(D3DDevice*) [0x82692530]: everything but the
 // device's own (InitializePresentationParameters') surfaces.
 void UnsetAll(Device device) {
   if (!device)
@@ -1581,7 +1770,7 @@ void ResetAllState(Device device) {
     device.SetPending(word, ~u64(0));
 }
 
-// D3D::InvalidateConstants (0x82634B90): an invalidate packet, after which
+// D3D::InvalidateConstants (0x826924B0): an invalidate packet, after which
 // the constants are not known to be loaded.
 void InvalidateConstants(Device device) {
   if (!device)
@@ -1590,7 +1779,7 @@ void InvalidateConstants(Device device) {
   device.SetB(off::Flags1, device.B(off::Flags1) & 0xFB);
 }
 
-// D3D::InvalidateConstants (0x82640010): a cache flush packet, then a wait
+// D3D::InvalidateConstants (0x82528C40): a cache flush packet, then a wait
 // for the current fence.
 void InvalidateConstantsAndWait(Device device) {
   if (!device)
@@ -1627,7 +1816,7 @@ u32 Srw(u32 value, u32 amount) {
 }
 
 // The state flush both begin with: the dirty register packets go into the
-// ring and their bits are cleared. (Its SetPending_Predicated, 0x82239418,
+// ring and their bits are cleared. (Its SetPending_Predicated, 0x822F5610,
 // clears only bits these masks clear too.)
 void FlushStatePackets(Device d) {
   d.TouchTags();  // banjo-nx (2026-10-26, banjo_renut_tags): what they covered stays marked
@@ -1647,7 +1836,7 @@ void DirtyAfterClear(Device d) {
   d.Dirty(kPendingStates, Bit(44));
 }
 
-// D3D::ClearRects (0x821D3D20): the dirty bits of one rect clear.
+// D3D::ClearRects (0x8220046C): the dirty bits of one rect clear.
 void DirtyClearRects(Device d) {
   d.Dirty(kPendingFetch, 0x80000000u);
   d.Dirty(kPendingStates, Bit(57) | Bit(56));
@@ -1655,7 +1844,7 @@ void DirtyClearRects(Device d) {
   d.Dirty(kPendingStates, 0x800 | 8);
 }
 
-// D3D::ClearSurface (0x821DBFC8): one color target's clear (or, with target
+// D3D::ClearSurface (0x821F20E8): one color target's clear (or, with target
 // -1, the depth/stencil one), with the depth/stencil clear while flags have
 // it; tiled, in each tile it covers.
 void ClearSurface(Device d, u32 flags, i32 target, i32 x1, i32 y1, i32 x2, i32 y2) {
@@ -1701,7 +1890,7 @@ void ClearSurface(Device d, u32 flags, i32 target, i32 x1, i32 y1, i32 x2, i32 y
   }
 }
 
-// RB_DEPTH_CLEAR for a resolve's depth/stencil clear (sub_821C9D00): 24-bit
+// RB_DEPTH_CLEAR for a resolve's depth/stencil clear (sub_822935A8): 24-bit
 // depth, or float depth in the depth surface's (or the parameters') format.
 void SetDepthClear(Device d, u32 parameters, float z, u32 stencil) {
   bool float_depth;
@@ -1714,8 +1903,8 @@ void SetDepthClear(Device d, u32 parameters, float z, u32 stencil) {
   }
   u32 value, high;
   if (!float_depth) {
-    value = (u32(TruncateToI64(z * 16777215.0f)) << 8) | stencil;  // flt_8219F884
-    high = u32(TruncateToI64(z * 2047.0f));                         // flt_8219F880
+    value = (u32(TruncateToI64(z * 16777215.0f)) << 8) | stencil;  // flt_821B4264
+    high = u32(TruncateToI64(z * 2047.0f));                         // flt_821B4260
   } else {
     const u32 bits = std::bit_cast<u32>(z);
     u32 depth;
@@ -1815,7 +2004,7 @@ void Resolve(Device device, u32 flags, u32 dest_texture, float clear_z, u32 clea
   if (flags & 0x200)
     SetDepthClear(device, parameters, clear_z, clear_stencil);
   if (flags & 0x100)
-    device.Dirty(kPendingMisc, 0xC0);  // SetColorClear (0x8225EB58)
+    device.Dirty(kPendingMisc, 0xC0);  // SetColorClear (0x8229CF70)
   FlushStatePackets(device);
   device.SetB(off::Flags2, device.B(off::Flags2) & 0xF7);
   if (flags & 0x200) {
@@ -1868,7 +2057,7 @@ u32 GuestWord(u32 va) {
   return p ? u32(*p) : 0;
 }
 
-// DoBeginExportNanVertex (0x8263D740): a draw of one NaN vertex, from its own
+// DoBeginExportNanVertex (0x8269B010): a draw of one NaN vertex, from its own
 // shaders and state.
 void ExportNanVertex(Device d) {
   if (GuestWord(kSkipExportNanVertex))
@@ -1876,7 +2065,7 @@ void ExportNanVertex(Device d) {
   d.Dirty(kPendingStates, 0x80000 | Bit(41) | Bit(40) | Bit(39) | 8);
 }
 
-// DoEndExport512Pixels (0x8263D898): a 512-pixel draw, from its own shaders
+// DoEndExport512Pixels (0x8269B168): a 512-pixel draw, from its own shaders
 // and state.
 void Export512Pixels(Device d) {
   if (GuestWord(kSkipExport512Pixels))
@@ -1920,7 +2109,7 @@ void BeginExport(Device device, u32 index, u32 resource, u32 flags) {
   device.SetW(kExportCount, device.W(kExportCount) + 1);
 }
 
-// The written range's cache invalidation (InvalidateCaches 0x8223A388) goes
+// The written range's cache invalidation (InvalidateCaches 0x822F6578) goes
 // into the ring.
 void EndExport(Device device, u32 index, u32 resource, u32 flags) {
   if (!device || index > 51)
@@ -1963,6 +2152,8 @@ u32 TouchSlotSlow(u32 va) {
 void TrackDeviceTouches(u32 va) {
   if (!va)
     return;
+  if (g_setter_hot.dev_va == va)  // pgr4-nx (A/B 612): a device made at the drawing device's address: its slot anew
+    g_setter_hot.dev_va = 0;
   for (u32 i = 1; i < kTouchSlots; ++i) {
     if (g_touch_va[i].load(std::memory_order_acquire) == va) {
       g_touch[i].chunks = ~uint64_t(0);  // made again: nothing known

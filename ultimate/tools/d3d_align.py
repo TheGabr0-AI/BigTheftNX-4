@@ -7,8 +7,8 @@ shapes, different immediates) land on whichever copy scores first. The library i
 games, so this aligns the two function lists of a range (Needleman-Wunsch, score = shape ratio, gaps free) and reads
 each reference function's partner off the alignment.
 
-  python tools/d3d_align.py --ref-image R --ref-gen RG --ref-range 821B2000:821D6000 \
-      --image out/default_image.bin --gen app/generated --range 823EC000:82413000 --names hooks.toml \
+  python tools/d3d_align.py --ref-image R --ref-gen RG --ref-range 8226EC00:822028C8 \
+      --image out/default_image.bin --gen app/generated --range 82449AB8:8246ACD4 --names hooks.toml \
       [--pairs-out out/align_pairs.txt]
 
 --names: a toml of the reference's hooks ('0xADDR = { name = "..." }' lines). S4ep2-XBLA-nx moved Sonic 4 Episode I's

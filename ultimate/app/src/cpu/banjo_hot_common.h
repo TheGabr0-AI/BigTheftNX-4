@@ -121,7 +121,14 @@ struct WriteLog {
 [[gnu::always_inline]] inline void CardPage(uint8_t* base, uint32_t page) {
   if (page - 0x9FFFFu <= 0x60000u || page - 0x7EFFFu <= 0x1000u) {
     uint8_t* const card = base + page;
-    if (*card) *card = 0;
+    if (*card) {
+      *card = 0;
+      // pgr4-nx (2026-12-08, the card groups; rex/system/xmemory.h): the line's group zeroed after the card, behind a
+      // store barrier (renut_pch.h's rex_card_gen_).
+#if defined(__SWITCH__)  // port 655: the Switch's only (rex/system/xmemory.h)
+      __asm__ volatile("dmb ishst\n\tstrb wzr, [%1]" : : "m"(*card), "r"(rex::memory::rex_card_groups + (page >> 6)));
+#endif
+    }
   }
 }
 [[gnu::always_inline]] inline void Card(uint8_t* base, uint32_t addr, uint32_t len) {
@@ -243,6 +250,16 @@ void MemoRegister(MemoSite* site, uint32_t addr);
 #define BANJO_HOT_STORE_F32ANY_C(x, v) (s.Note((u32)(x), 4) ? (void)(REX_STORE_F32ANY(x, v), REX_CARD(x)) : (void)0)
 #define BANJO_HOT_STORE_D_F32ANY_C(r, d, v) \
   (s.Note((u32)(r) + (u32)(d), 4) ? (void)(REX_STORE_D_F32ANY(r, d, v), REX_CARD((u32)(r) + (u32)(d))) : (void)0)
+// C7T (upstream game-code idea 86; tools/double_stores.py): a double stored from the vector unit, as the 64-bit ones.
+#define BANJO_HOT_STORE_D_F64BE(r, d, f) (s.Note((u32)(r) + (u32)(d), 8) ? (void)(REX_STORE_D_F64BE(r, d, f)) : (void)0)
+#define BANJO_HOT_STORE_D_F64BE_C(r, d, f) \
+  (s.Note((u32)(r) + (u32)(d), 8) ? (void)(REX_STORE_D_F64BE(r, d, f), REX_CARD((u32)(r) + (u32)(d))) : (void)0)
+// C7T (upstream game-code idea 88; tools/single_stores.py): a plain conversion's single stored from the vector unit.
+#define BANJO_HOT_STORE_F32BE(x, f) (s.Note((u32)(x), 4) ? (void)(REX_STORE_F32BE(x, f)) : (void)0)
+#define BANJO_HOT_STORE_F32BE_C(x, f) (s.Note((u32)(x), 4) ? (void)(REX_STORE_F32BE(x, f), REX_CARD(x)) : (void)0)
+#define BANJO_HOT_STORE_D_F32BE(r, d, f) (s.Note((u32)(r) + (u32)(d), 4) ? (void)(REX_STORE_D_F32BE(r, d, f)) : (void)0)
+#define BANJO_HOT_STORE_D_F32BE_C(r, d, f) \
+  (s.Note((u32)(r) + (u32)(d), 4) ? (void)(REX_STORE_D_F32BE(r, d, f), REX_CARD((u32)(r) + (u32)(d))) : (void)0)
 // sasrt-nx (2026-11-11, port 74; its idea 52): a prefetch of the guest node a pointer-chasing loop just loaded
 // (tools/localize_native.py, PREFETCH). A hint: it cannot fault. CMake SASRT_HOT_PREFETCH=OFF: nothing.
 // ssasr-nx (2026-11-26, the non-exact batch row 3; tools/ssasr_copy_rewrites.py): a stack word's load back across stores

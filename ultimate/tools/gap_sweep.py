@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """katamari-nx (2026-10-30): declares the complete functions that sit in unclaimed gaps of the generated code even when
 no pointer to them is stored or built where tools/pointer_fixpoint.py looks (the first PC boot stopped on
-"Call to invalid or unregistered function at guest address 0x82689770": a 10-instruction table accessor between two
+"Call to invalid or unregistered function at guest address 0x826F3AD4": a 10-instruction table accessor between two
 registered ones, reached through a pointer computed elsewhere).
 
 Candidates: in every gap (tools/find_gaps.py), the first word after the padding, and the word after each blr / bctr
@@ -29,7 +29,7 @@ SWITCH_SHADOW = 0x800  # no candidate this far after a jump-table bctr: those bl
 def table_bctrs(image, lo, hi):
     """bctr addresses of jump tables: mtctr right before, an indexed load (lwzx / lhzx / lbzx) in the 8 before. The
     first run of this sweep took 2-instruction cases after such a bctr for functions (the codegen then reported
-    "Jump target ... unresolved at bctr" for 0x8230DCD8, 0x8240305C, 0x8255BCD0, 0x82707584)."""
+    "Jump target ... unresolved at bctr" for 0x8233CF30, 0x82471DEC, 0x825964F8, 0x827580E4)."""
     out = []
     for off in range(lo - pf.IMAGE_BASE + 32, hi - pf.IMAGE_BASE, 4):
         if struct.unpack_from('>I', image, off)[0] != 0x4E800420:
@@ -108,7 +108,7 @@ def main():
         lines = [f'\n# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass '
                  f'{n}): the scratch listing fits in the gap (or continues only into a registered tail it branches\n'
                  f'# to), ends in a terminator, reads no register that is undefined at a function entry. First case:\n'
-                 f'# 0x82689770, the first PC boot\'s "Call to invalid or unregistered function".\n']
+                 f'# 0x826F3AD4, the first PC boot\'s "Call to invalid or unregistered function".\n']
         for t in sorted(accepted):
             size = notes.get(t) or f'{len(accepted[t])} instructions'
             lines.append(f'"0x{t:08X}" = {{ }}  # {size}, gap sweep\n')

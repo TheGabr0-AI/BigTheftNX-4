@@ -3,7 +3,7 @@
 `lfs fX,LO(rN)` / `addi rN,rN,LO` + `lfs fX,0(rN)` in the generated code's PowerPC comments), within an address range:
 for finding library functions by the constants they compare with (XAudio2's SetFrequencyRatio: its 1/1024 minimum).
 
-  python tools/find_float_const.py 0x3A800000 [--from 0x82354D50 --to 0x8238E278] [--gen app/generated] [--image ...]
+  python tools/find_float_const.py 0x3A800000 [--from 0x82354D50 --to 0x823F5D38] [--gen app/generated] [--image ...]
 """
 import argparse
 import glob

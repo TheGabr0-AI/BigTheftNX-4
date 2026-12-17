@@ -37,6 +37,7 @@
 #include <vector>
 
 #include <plume_render_interface.h>
+#include <rex/cvar.h>
 #include <rex/filesystem.h>
 
 #include "renut_engine/gpu/backend/backend.h"
@@ -52,6 +53,8 @@
 
 #include "host_shaders/smaa_blend_ps.spirv.h"
 #include "host_shaders/smaa_edge_ps.spirv.h"
+#include "host_shaders/smaa_edge_quad_ps.spirv.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.spirv.h"
 #include "host_shaders/smaa_edge_ref_ps.spirv.h"
 #include "host_shaders/smaa_vs.spirv.h"
 #include "host_shaders/smaa_weights_high_ps.spirv.h"
@@ -59,6 +62,8 @@
 #if defined(PLUME_DEKO3D)
 #include "host_shaders/smaa_blend_ps.deko3d.h"
 #include "host_shaders/smaa_edge_ps.deko3d.h"
+#include "host_shaders/smaa_edge_quad_ps.deko3d.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.deko3d.h"
 #include "host_shaders/smaa_edge_ref_ps.deko3d.h"
 #include "host_shaders/smaa_vs.deko3d.h"
 #include "host_shaders/smaa_weights_high_ps.deko3d.h"
@@ -67,11 +72,39 @@
 #if defined(_WIN32)
 #include "host_shaders/smaa_blend_ps.dxil.h"
 #include "host_shaders/smaa_edge_ps.dxil.h"
+#include "host_shaders/smaa_edge_quad_ps.dxil.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.dxil.h"
 #include "host_shaders/smaa_edge_ref_ps.dxil.h"
 #include "host_shaders/smaa_vs.dxil.h"
 #include "host_shaders/smaa_weights_high_ps.dxil.h"
 #include "host_shaders/smaa_weights_ps.dxil.h"
 #endif
+
+// sasrt-nx (2026-12-03, the GPU round off Ocean View): the edge pass with four samples a pixel (smaa_edge_quad_ps.hlsl).
+// ON from 2026-12-03 10:30: console run c1203_sf_smaaquad4 (Snaking Skies), 16 comparisons, 0 pixels differ from SMAA
+// itself (up to 49,582 changed by it); the edge pass 0.93-0.99 -> 0.78-0.87 ms a frame.
+REXCVAR_DEFINE_BOOL(sasrt_gpu_smaa_quad_edges, true, "SASRT/GPU",
+                    "SMAA's edge pass reads four texels a pixel instead of five: the step to the horizontal neighbour in the "
+                    "pixel's own 2x2 quad comes from the fine derivative of the luma (the same subtraction, bit for bit "
+                    "on the console's GPU). The same edges, copy and mask; banjo_renut_diag_smaa_compare_s checks it")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// pgr4-nx (2026-12-05, the user's 24 h render-thread task; renut_smaa_target_framebuffers, A/B 254): the blend pass's
+// framebuffer (the target with the mask) kept for the last four target surfaces, not the last one. PGR4 resolves its
+// frames into two surfaces in turn, so the one framebuffer was made again every frame and the old one destroyed; a
+// plume object destroyed on the render thread while the command stage still holds commands makes it drain the stage
+// first (banjo_renut_record.cpp BeforeDestroyHook: the record worker's 10 s line, 300 drains a 10 s report, every one
+// a framebuffer, ~1.1 ms of waiting each, one a frame). A surface's generation is unique (g_next_generation), so a
+// kept framebuffer answers only for the texture it was made with.
+REXCVAR_DEFINE_BOOL(renut_smaa_target_framebuffers, true, "Renut",
+                    "SMAA's blend-pass framebuffer kept for the last four target surfaces (each surface build its "
+                    "own), not made again whenever the target surface changes (every frame where the game "
+                    "alternates two)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(sasrt_gpu_smaa_quad_verify, false, "SASRT/Diagnostics",
+                    "Diagnostic: SMAA's edges as before (five samples), and a pixel whose in-quad step from the fine "
+                    "derivatives differs from the fetched one drawn red (horizontal) or green (vertical); with "
+                    "banjo_renut_diag_smaa_compare_s they are counted and captured")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace renut::gpu {
 namespace {
@@ -111,6 +144,10 @@ struct Smaa {
   bool failed = false;  // a shader or pipeline could not be made: SMAA stays off
   uint64_t retry_frame = 0;  // sasrt-nx (2026-11-09 night; port 58): its textures could not be made: tried again then
   std::unique_ptr<plume::RenderShader> vs, edge_ps, weights_ps[2], blend_ps;
+  // Port 519: edge_ps is the four-sample pass (or its diagnostic); edge_ps_plain the five-sample one, made only when a
+  // pipeline of edge_ps could not be (edge_ps stays alive for the pipelines made from it).
+  bool edge_quad = false;
+  std::unique_ptr<plume::RenderShader> edge_ps_plain;
   std::unique_ptr<plume::RenderPipeline> weights_pipeline[2];
   PipelineMap edge_pipelines, blend_pipelines;
   PassTexture area, search;
@@ -121,9 +158,16 @@ struct Smaa {
   PassTexture src, edges, weights, mask;
   std::unique_ptr<plume::RenderFramebuffer> edge_framebuffer, weights_framebuffer;
   // The blend pass's framebuffer: the target with the mask, for the surface and generation it was made for.
-  const HostSurface *target_surface = nullptr;
-  uint64_t target_generation = 0;
-  std::unique_ptr<plume::RenderFramebuffer> target_framebuffer;
+  // pgr4-nx (2026-12-05, A/B 254): for the last four target surfaces (renut_smaa_target_framebuffers); the frame's.
+  struct TargetFramebuffer {
+    const HostSurface *surface = nullptr;
+    uint64_t generation = 0;
+    uint64_t used = 0;
+    std::unique_ptr<plume::RenderFramebuffer> framebuffer;
+  };
+  TargetFramebuffer targets[4];
+  uint64_t target_uses = 0;
+  plume::RenderFramebuffer *target_framebuffer = nullptr;
   uint64_t last_frame = UINT64_MAX;
   // banjo_renut_diag_smaa_compare_s: the full-screen passes (no mask) into check textures, made on first use.
   std::unique_ptr<plume::RenderShader> check_edge_ps;
@@ -193,7 +237,19 @@ std::unique_ptr<plume::RenderPipeline> MakePipeline(VideoState &s, plume::Render
 bool MakeShaders(VideoState &s) {
   Smaa &m = g_smaa;
   m.vs = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_vs), "smaa_vs");
-  m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_ps), "smaa_edge_ps");
+  // sasrt-nx (2026-12-03, sasrt_gpu_smaa_quad_edges): the four-sample edge pass, the same outputs (or its diagnostic).
+  // Port 519: when it cannot be made, the five-sample pass as before (logged), not SMAA off.
+  const bool verify = REXCVAR_GET(sasrt_gpu_smaa_quad_verify), quad = REXCVAR_GET(sasrt_gpu_smaa_quad_edges);
+  if (verify)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_quad_verify_ps), "smaa_edge_quad_verify_ps");
+  else if (quad)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_quad_ps), "smaa_edge_quad_ps");
+  m.edge_quad = m.edge_ps != nullptr;
+  if ((verify || quad) && !m.edge_ps)
+    RGPU_WARN("[smaa] {} could not be made: the five-sample edge pass instead",
+              verify ? "smaa_edge_quad_verify_ps" : "smaa_edge_quad_ps");
+  if (!m.edge_ps)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_ps), "smaa_edge_ps");
   m.weights_ps[0] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_weights_ps), "smaa_weights_ps");
   m.weights_ps[1] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_weights_high_ps), "smaa_weights_high_ps");
   m.blend_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_blend_ps), "smaa_blend_ps");
@@ -338,7 +394,9 @@ bool Prepare(VideoState &s, HostSurface *surface, uint32_t width, uint32_t heigh
       m.mask.Release();
       m.edge_framebuffer.reset();
       m.weights_framebuffer.reset();
-      m.target_framebuffer.reset();
+      for (auto &t : m.targets)
+        t = {};
+      m.target_framebuffer = nullptr;
       m.width = m.height = 0;
       m.retry_frame = TextureFrameLocked() + 60;
       static uint32_t retry_logged = 0;
@@ -349,7 +407,9 @@ bool Prepare(VideoState &s, HostSurface *surface, uint32_t width, uint32_t heigh
     }
     m.edge_framebuffer = MakeFramebuffer(s, {m.edges.texture.get(), m.src.texture.get()}, m.mask.texture.get());
     m.weights_framebuffer = MakeFramebuffer(s, {m.weights.texture.get()}, m.mask.texture.get());
-    m.target_framebuffer.reset();
+    for (auto &t : m.targets)  // (they name the old mask)
+      t = {};
+    m.target_framebuffer = nullptr;
     if (!m.edge_framebuffer || !m.weights_framebuffer)
       return Fail("its framebuffers");
     RGPU_INFO("[smaa] textures made for {}x{} (format {})", width, height, uint32_t(surface->format));
@@ -359,17 +419,47 @@ bool Prepare(VideoState &s, HostSurface *surface, uint32_t width, uint32_t heigh
     const plume::RenderFormat edge_formats[] = {kEdgesFormat, surface->format};
     m.edge_pipelines[key] =
         MakePipeline(s, m.edge_ps.get(), edge_formats, 2, false, DepthUse::WriteAlways, "renut SMAA edges");
+    // Port 519: a four-sample edge pipeline that could not be made: the five-sample one for this format (logged).
+    if (!m.edge_pipelines[key] && m.edge_quad) {
+      if (!m.edge_ps_plain)
+        m.edge_ps_plain = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_ps), "smaa_edge_ps");
+      if (m.edge_ps_plain) {
+        RGPU_WARN("[smaa] the four-sample edge pipeline could not be made (format {}): the five-sample one", key);
+        m.edge_pipelines[key] =
+            MakePipeline(s, m.edge_ps_plain.get(), edge_formats, 2, false, DepthUse::WriteAlways, "renut SMAA edges");
+      }
+    }
     m.blend_pipelines[key] =
         MakePipeline(s, m.blend_ps.get(), &surface->format, 1, true, DepthUse::TestLess, "renut SMAA blend");
     if (!m.edge_pipelines[key] || !m.blend_pipelines[key])
       return Fail("its pipelines for the target's format");
   }
-  if (m.target_surface != surface || m.target_generation != surface->generation || !m.target_framebuffer) {
-    m.target_framebuffer = MakeFramebuffer(s, {surface->texture.get()}, m.mask.texture.get());
-    m.target_surface = surface;
-    m.target_generation = surface->generation;
-    if (!m.target_framebuffer)
-      return false;
+  {
+    // pgr4-nx (A/B 254): the surface's kept framebuffer, else one made over an empty or the least recently used
+    // entry (one entry in the A/B's off half: made again at every change of surface, as before).
+    static const bool keep = REXCVAR_GET(renut_smaa_target_framebuffers);
+    const u32 ways = keep && banjo::renut_gpu::g_ab_off_plain != 254 ? 4u : 1u;
+    Smaa::TargetFramebuffer *hit = nullptr;
+    for (u32 i = 0; i < ways && !hit; ++i)
+      if (m.targets[i].framebuffer && m.targets[i].surface == surface &&
+          m.targets[i].generation == surface->generation)
+        hit = &m.targets[i];
+    if (!hit) {
+      hit = &m.targets[0];
+      for (u32 i = 0; i < ways; ++i)
+        if (!m.targets[i].framebuffer || m.targets[i].used < hit->used)
+          hit = &m.targets[i];
+      hit->framebuffer = MakeFramebuffer(s, {surface->texture.get()}, m.mask.texture.get());
+      hit->surface = surface;
+      hit->generation = surface->generation;
+      if (!hit->framebuffer) {
+        hit->surface = nullptr;
+        m.target_framebuffer = nullptr;
+        return false;
+      }
+    }
+    hit->used = ++m.target_uses;
+    m.target_framebuffer = hit->framebuffer.get();
   }
   return true;
 }
@@ -644,7 +734,7 @@ bool SmaaRunLocked(HostSurface *surface) {
   UtilityPush blend = base;
   blend.texture_index = m.src.slot;
   blend.param0 = std::bit_cast<float>(m.weights.slot);
-  Draw(cmd, m.target_framebuffer.get(), m.blend_pipelines[key].get(), blend, width, height, kBlendDepth);
+  Draw(cmd, m.target_framebuffer, m.blend_pipelines[key].get(), blend, width, height, kBlendDepth);
 
   // banjo_renut_diag_smaa_compare_s: SMAA itself (its own edge detection, the full-screen weights and blending of src,
   // the image as the composite left it) into check; then src (before), the target (after) and check read back.

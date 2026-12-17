@@ -5,20 +5,19 @@
 # Branch targets the analysis leaves outside every function in this image
 # (first run: "UnresolvedCall ... target not in any function"). Equivalents
 # found by matching instruction windows against the USA v8 code.
-"0x82154100" = {}   # b from 0x821545A0; USA v8 0x8217C108 (branch target from sub_8217C5A8)
-"0x82A05828" = {}   # b from 0x8274D070; USA v8 0x82A77E28 (tail-call thunk)
-"0x82518A40" = {}   # b from 0x82234E08; USA v8 0x824FF7C0 (found by the USA analysis)
-"0x826EA240" = {}   # b from 0x826EA2F4; USA equivalent ambiguous (repetitive code)
+"0x8217C108" = {}   # b from 0x821545A0; USA v8 0x821A37F0 (branch target from sub_821A3C90)
+"0x82A77E28" = {}   # b from 0x827BAC18; USA v8 0x82A77E28 (tail-call thunk)
+"0x824FF7C0" = {}   # b from 0x822F0FE8; USA v8 0x825311A8 (found by the USA analysis)
 
 # Fragments that read registers their owner left live (registers as locals).
 # Found by tools/switch-codegen/read_before_write.py after a generation with
-# registers as locals; 0x829A88C0 (r30 ^ r30, a zeroing idiom) is a false
+# registers as locals; 0x82A19580 (r30 ^ r30, a zeroing idiom) is a false
 # positive and is not marked.
-"0x8299BD94" = { share_registers = true }   # reads r25 before writing
-"0x829A83F4" = { share_registers = true }   # reads v64 v65 before writing
-"0x829A8C50" = { share_registers = true }   # reads r30 v64 v65 before writing
-"0x829AAE00" = { share_registers = true }   # reads r31 before writing
-"0x829AB658" = { share_registers = true }   # reads r31 before writing
+"0x82A0C884" = { share_registers = true }   # reads r25 before writing
+"0x82A190B4" = { share_registers = true }   # reads v64 v65 before writing
+"0x82A19910" = { share_registers = true }   # reads r30 v64 v65 before writing
+"0x82A1BB68" = { share_registers = true }   # reads r31 before writing
+"0x82A1C3C0" = { share_registers = true }   # reads r31 before writing
 
 # Functions the analysis did not reach, found at run time as
 #   [FATAL] Call to invalid or unregistered function at guest address 0x...
@@ -26,19 +25,9 @@
 # tools/switch-codegen/gaps.py; one entry per address a run proved. A gap that
 # turns out to be the tail of the previous function needs { end = ... } on
 # that function instead (see gaps.py).
-"0x829F6F10" = {}   # gap 829F6F10-829F6F90 after 829F6EF0; indirect call after KeTlsGetValue (PC run 1)
-"0x829F6F30" = {}   # +0x20 in the same gap: several functions in a row (PC run 2)
-"0x829F6F50" = {}   # indirect call after KeTlsGetValue (PC run 3)
-"0x829F6F70" = {}   # indirect call after KeTlsGetValue (PC run 4)
-"0x829F6FD0" = {}   # indirect call after KeTlsGetValue (PC run 5)
-"0x829F7090" = {}   # indirect call after KeTlsGetValue (PC run 6)
-"0x82177920" = {}   # +0x10 inside sub_82177910: vtable target of the adjustor thunk at 82177910 (b 0x82177920); indirect call from the audio thread after XMACreateContext (PC run 17, null audio)
-"0x827D5200" = {}   # gap 827D5200-827D5220 after 827D51E0: indirect call from the main thread after the boot screens (PC run 17c, null audio)
-"0x82586A60" = {}   # gap 82586A60-82586AD0 after 82586A08: indirect call from the main thread while loading the city (PC run 17d, at 275 s)
-"0x82596BC0" = {}   # gap 82596BC0-82596BD0 after 82596BB0 (the bulk entry 0x82596BB0 declared 32 B, emitted 16 B): script command handler registered by sub_82596BD0 (bl 0x827D6C40 at 0x82597434, name at 0x82037290); main thread (Switch run 47, at 481 s); generated code patched by hand in run 48
-"0x82548078" = {}   # run 50: script command handler registered by sub_825485F8 (name at 0x8202C13C), in the gap after 82548058
-"0x82548098" = {}   # run 50: script command handler registered by sub_825485F8 (name at 0x8202C118)
-"0x82560930" = {}   # run 50: script command handler registered by sub_82564CE0 (name at 0x8202F488)
-"0x82572EB0" = {}   # run 50: script command handler registered by sub_82576068 (name at 0x8203242C)
-"0x82588EF0" = {}   # run 50: script command handler registered by sub_82590368 (name at 0x82034E20)
-"0x82590190" = {}   # run 50: script command handler registered by sub_82590368 (name at 0x82033DEC)
+"0x82A69C88" = {}   # gap 82A69C88-82A693E8 after 82A69C48; indirect call after KeTlsGetValue (PC run 1)
+"0x82A693C8" = {}   # indirect call after KeTlsGetValue (PC run 4)
+"0x825C3A60" = {}   # gap 825C3A60-825C3AD0 after 825C39F8: indirect call from the main thread while loading the city (PC run 17d, at 275 s)
+"0x82581BB8" = {}   # run 50: script command handler registered by sub_82581E10 (name at 0x8202C118)
+"0x8259B608" = {}   # run 50: script command handler registered by sub_825A0188 (name at 0x8202F488)
+"0x825AE528" = {}   # run 50: script command handler registered by sub_825B1958 (name at 0x8203242C)

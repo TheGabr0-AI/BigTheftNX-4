@@ -214,6 +214,11 @@ std::string WriteDiagCaptureFile(const std::vector<uint64_t> *frame_ns, bool has
   if (!f) {
     return "Failed to open " + out_path.string();
   }
+  // BigTheftNX-4 (C4, A4 GPUPROF): this runs on the render thread inside WaitSlotLocked; with the default buffer each
+  // ~1 KB of the ~600 KB report was its own SD write and the game froze 4.0 s (stall dump: fprintf -> fsFileWrite), the
+  // audio with it. One buffer as large as the report: a single write at fclose.
+  static std::vector<char> io_buffer(size_t(2) << 20);
+  std::setvbuf(f, io_buffer.data(), _IOFBF, io_buffer.size());
 
   const char *stamp = RexAppBuildStamp ? RexAppBuildStamp() : "unknown";
   const bool stacks_on = RexSwitchPerfStacksActive ? RexSwitchPerfStacksActive() : false;

@@ -78,6 +78,21 @@ if(REXGLUE_PLATFORM_SWITCH)
         target_sources(${TARGET} PRIVATE "${BANJO_RENUT_SHADER_CACHE_CPP}")
         set_source_files_properties("${BANJO_RENUT_SHADER_CACHE_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     endfunction()
+else()
+    # Theft4-NX C7T (2026-12-16): a PC build may take another PC build's shader cache (its renut_gpu/shader_cache.cpp,
+    # which embeds that build's .zst files) instead of dumping the game's shaders: tools/dump_shaders.py is not in this
+    # tree. The TU8 census build takes the EU PC build's, the one the Switch cache (out/renut_switch) was made from.
+    set(BANJO_RENUT_PC_SHADER_CACHE_CPP "" CACHE FILEPATH
+        "PC: another PC build's renut_gpu/shader_cache.cpp (empty: dump and translate the game's shaders)")
+    if(BANJO_RENUT_PC_SHADER_CACHE_CPP)
+        function(banjo_renut_shader_cache_override TARGET)
+            if(NOT EXISTS "${BANJO_RENUT_PC_SHADER_CACHE_CPP}")
+                message(FATAL_ERROR "No ${BANJO_RENUT_PC_SHADER_CACHE_CPP}")
+            endif()
+            target_sources(${TARGET} PRIVATE "${BANJO_RENUT_PC_SHADER_CACHE_CPP}")
+            set_source_files_properties("${BANJO_RENUT_PC_SHADER_CACHE_CPP}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endfunction()
+    endif()
 endif()
 
 include("${CMAKE_SOURCE_DIR}/src/renut_engine/gpu/gpu.cmake")

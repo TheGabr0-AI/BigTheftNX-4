@@ -228,6 +228,7 @@ set(RENUT_SOURCES
     src/blur_small_alloc.cpp  # blur-nx (2026-11-17, #220; port 151): small C++ allocations per thread (Switch; 32 MB)
     # katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO installed at start (reNut upstream's).
     src/renut_engine/dlc_install.cpp
+    src/renut_engine/guest_fibers.cpp  # port 526 (lp3-nx): the XDK's SwitchToFiber as host fibers (guest_fibers_host, off)
 	src/renut_engine/FPS.cpp
     # CPU/GPU profiler ported from UnleashedRecomp-NX (see src/profiler/profiler.h).
     src/profiler/profiler.cpp
@@ -275,6 +276,13 @@ set(RENUT_SOURCES
     src/cpu/gta4_population.cpp
     # Theft4-NX (U52 DG5, docs/switch-port/31): GTA IV's streaming loader sampled once a frame (t4_stream_diag).
     src/cpu/gta4_stream_diag.cpp
+    src/cpu/gta4_stream_heap.cpp
+    # BigTheftNX-4 (A4, G1): gyro aiming and camera on the right stick, off by default (t4_gyro_mode).
+    src/cpu/gta4_gyro.cpp
+    # BigTheftNX-4 (C4, IC1): the Switch button icons by the read filter, from switch_icons.t4d (t4_switch_icons).
+    src/cpu/gta4_switch_icons.cpp
+    # BigTheftNX-4 (C4, GFX-NATIVE20): the render-thread natives' keys and verify comparison (cpu/hot/gta4_gfx_natives.h).
+    src/cpu/gta4_gfx_natives.cpp
     # Theft4-NX (U52f, docs/switch-port/31): WS1, the water surface the water shader reads (t4_water_surface_fix), and
     # ST4, the streaming loader's finished slots completed first (t4_stream_ooo).
     src/cpu/gta4_water_surface.cpp
@@ -293,6 +301,13 @@ set(RENUT_SOURCES
     src/native/nfsmw_nativo_captura.cpp
 )
 
+# Theft4-NX C7T (2026-12-16): katamari_wmv_ffmpeg.cpp hooks Beautiful Katamari's addresses, no functions in GTA IV's TU8
+# code: the Switch link drops the unused hooks, lld-link on the PC reports the 7 originals they call as undefined.
+option(RENUT_KATAMARI_WMV "Beautiful Katamari's movie hook (src/cpu/katamari_wmv_ffmpeg.cpp); OFF: a TU8 PC build" ON)
+if(NOT RENUT_KATAMARI_WMV)
+    list(REMOVE_ITEM RENUT_SOURCES src/cpu/katamari_wmv_ffmpeg.cpp)
+endif()
+
 # Keyboard + mouse needs a desktop window; the Switch gets no-op hooks instead.
 if(REXGLUE_PLATFORM_SWITCH)
     list(APPEND RENUT_SOURCES
@@ -308,6 +323,20 @@ else()
         src/me/me_pc_stubs.cpp
         # Sampling CPU profiler for PC tests, from nfsmw-nx (nfsmw_perfil_pc_desde_s; logs/perfil_pc.csv).
         src/profiler/nfsmw_perfil_pc.cpp)
+endif()
+
+# Theft4 C7T, from Ultimate Base ports 755-763 (the memory predictor, docs/memory-predictor.md):
+#   - RENUT_PREFETCH_AHEAD: the prefetches tools/prefetch_ahead.py writes from GTA IV's own rules
+#     (app/src/cpu/hot/prefetch_ahead.txt, made from its cache-miss census). OFF: compiled out. Hints only: no state changes.
+#     No rules file: nothing is written, and the build is the same as without it.
+option(RENUT_PREFETCH_AHEAD "Prefetch what a guest pointer's target is about to miss, by the game's own rules (exact)" ON)
+option(RENUT_MISS_CENSUS_PREFETCH "Census build: the prefetch rules go through the model too (what they leave)" OFF)
+if(RENUT_PREFETCH_AHEAD AND (NOT RENUT_MISS_CENSUS OR RENUT_MISS_CENSUS_PREFETCH))  # the census counts the misses they would hide
+    add_compile_definitions(RENUT_PREFETCH_AHEAD)
+endif()
+option(RENUT_PREFETCH_AHEAD_L2 "RENUT_PREFETCH_AHEAD's lines into the L2 cache only" OFF)
+if(RENUT_PREFETCH_AHEAD_L2)
+    add_compile_definitions(RENUT_PREFETCH_AHEAD_L2)
 endif()
 
 if(WIN32)
@@ -545,6 +574,20 @@ if(NOT SASRT_HOT_GUARD_FORMS)
     set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS BANJO_HOT_GUARD_FORMS=0)
 endif()
 message(STATUS "renut: localized copies' guard forms ${SASRT_HOT_GUARD_FORMS} (SASRT_HOT_GUARD_FORMS)")
+# C7T (upstream game-code ideas 86, 88, 181-185, 207), each one exact and each one off for an A/B:
+#   - RENUT_INTERLOCKED: the lwarx/stwcx. loops as one pair of exclusives (never with the guard forms, which log each access).
+#   - RENUT_FLOAT_STORES: stfd / stfs from the vector unit; OFF: the integer form (REX_*_STORES_INTEGER).
+#   - byte loops: always the plain-call form (REX_TEXT_PLAIN_CALLS): upstream's seven-register assembly halves
+#     (quiet_calls_switch.cpp) are not in this tree.
+option(RENUT_INTERLOCKED "The interlocked loops as one pair of exclusives on the Switch (exact)" ON)
+if(NOT RENUT_INTERLOCKED OR SASRT_HOT_GUARD_FORMS)
+    add_compile_definitions(REX_INTERLOCKED_OFF)
+endif()
+option(RENUT_FLOAT_STORES "Guest float stores from the vector unit (exact)" ON)
+if(NOT RENUT_FLOAT_STORES)
+    add_compile_definitions(REX_DOUBLE_STORES_INTEGER REX_SINGLE_STORES_INTEGER)
+endif()
+add_compile_definitions(REX_TEXT_PLAIN_CALLS)
 # sasrt-nx (2026-11-11, port 81; machine copies in place): sasrt-nx's docs/handoff/inplace_copies.md.
 # With SASRT_HOT_IN_PLACE every localized copy's hook is a bare redirect (BANJO_HOT_IN_PLACE=1, cpu/banjo_hot_guest.h):
 # the generated function's symbol is the copy's Native, which loses its [[gnu::noinline]] (BANJO_HOT_NATIVE_SPEC,
@@ -601,6 +644,20 @@ if(SSASR_STALE_CENSUS)
     endif()
     set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS REX_SSASR_STALE_CENSUS)
     message(STATUS "ssasr: SSASR_STALE_CENSUS ON (a census build)")
+endif()
+# Theft4 C7T, from Ultimate Base port 756: the cache-miss census (src/cpu/miss_census.h): every guest access of the generated
+# code through a model of the Switch's caches, counted per source line (logs/miss_census.txt), and the traces of
+# logs/miss_trace.go. PC only; run it with banjo_cpu_enhancements = false (the copies are not recorded).
+option(RENUT_MISS_CENSUS "Census build (PC): model the Switch's data caches under every guest access" OFF)
+if(RENUT_MISS_CENSUS)
+    if(TARGET renut_recomp)
+        target_compile_definitions(renut_recomp PRIVATE RENUT_MISS_CENSUS)
+    endif()
+    target_sources(renut PRIVATE src/cpu/miss_census.cpp)
+    set(RENUT_MISS_L2_WAYS 6 CACHE STRING "Census build: how many of the L2's 16 ways the game's data has to itself")
+    set_source_files_properties(src/cpu/miss_census.cpp PROPERTIES COMPILE_DEFINITIONS
+        "RENUT_MISS_CENSUS;RENUT_MISS_L2_WAYS=${RENUT_MISS_L2_WAYS}")
+    message(STATUS "renut: RENUT_MISS_CENSUS ON (a census build)")
 endif()
 if(SSASR_GUARD_RELAXED_FLAGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set_property(SOURCE ${BANJO_HOT_SOURCES} APPEND PROPERTY COMPILE_OPTIONS

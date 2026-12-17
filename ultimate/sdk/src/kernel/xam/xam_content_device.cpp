@@ -63,8 +63,13 @@ const DummyDeviceInfo* GetDummyDeviceInfo(uint32_t device_id) {
   return it == end ? nullptr : *it;
 }
 
+bool T4SaveDiagOn();  // Theft4-NX (C2, SV1): xam_content.cpp's t4_save_diag
+
 u32 XamContentGetDeviceName_entry(u32 device_id, mapped_wstring name_buffer, u32 name_capacity) {
   auto device_info = GetDummyDeviceInfo(device_id);
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentGetDeviceName device {:08X} capacity {} -> {}", uint32_t(device_id),
+                 uint32_t(name_capacity), device_info ? "known" : "not connected");
   if (device_info == nullptr) {
     return X_ERROR_DEVICE_NOT_CONNECTED;
   }
@@ -78,6 +83,9 @@ u32 XamContentGetDeviceName_entry(u32 device_id, mapped_wstring name_buffer, u32
 
 u32 XamContentGetDeviceState_entry(u32 device_id, mapped_void overlapped_ptr) {
   auto device_info = GetDummyDeviceInfo(device_id);
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentGetDeviceState device {:08X} ({}) -> {}", uint32_t(device_id),
+                 overlapped_ptr ? "overlapped" : "direct", device_info ? "connected" : "not connected");
   if (device_info == nullptr) {
     if (overlapped_ptr) {
       REX_KERNEL_STATE()->CompleteOverlappedImmediateEx(
@@ -110,6 +118,10 @@ static_assert_size(X_CONTENT_DEVICE_DATA, 0x50);
 
 u32 XamContentGetDeviceData_entry(u32 device_id, ppc_ptr_t<X_CONTENT_DEVICE_DATA> device_data) {
   auto device_info = GetDummyDeviceInfo(device_id);
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentGetDeviceData device {:08X} -> {} (total {} B, free {} B)", uint32_t(device_id),
+                 device_info ? "known" : "not connected", device_info ? device_info->total_bytes : 0,
+                 device_info ? device_info->free_bytes : 0);
   if (device_info == nullptr) {
     return X_ERROR_DEVICE_NOT_CONNECTED;
   }

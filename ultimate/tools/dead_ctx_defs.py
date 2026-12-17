@@ -6,7 +6,7 @@ Why. In a function that calls anything, the registers the generator keeps in the
 not turn into locals) are written to ctx by every instruction that sets them. The C++ compiler keeps those stores: a
 call may read ctx, and every guest memory access goes through a pointer it cannot tell apart from ctx. Many of them are
 dead in the guest program itself: the register is written again before anything reads it. The hottest example in Banjo
-is the bytecode interpreter sub_82948928 (9.8 % of its game thread on the console): every opcode dispatch loads the
+is the bytecode interpreter sub_829B8160 (9.8 % of its game thread on the console): every opcode dispatch loads the
 jump table entry into r0 and the table address into r12 for the `mtctr; bctr` the generated `switch` no longer needs,
 three context stores and a guest load per opcode, and every case returns to the loop head, which writes them again.
 

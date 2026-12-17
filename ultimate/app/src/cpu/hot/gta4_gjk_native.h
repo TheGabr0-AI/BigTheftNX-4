@@ -1,7 +1,7 @@
-// Theft4-NX (U47, docs/switch-port/25, GJ1): the support loop of RAGE's GJK collision (sub_8290CEA8, inlined in the
-// GJK sub_8294E390: the task workers' hottest function, 16 % of their samples in U41) four vertices a step.
+// Theft4-NX (U47, docs/switch-port/25, GJ1): the support loop of RAGE's GJK collision (sub_8296C540, inlined in the
+// GJK sub_829BF170: the task workers' hottest function, 16 % of their samples in U41) four vertices a step.
 //
-// The loop (loc_8290CF78 in the generated copy): for each of n vertices quantized to three big-endian int16 (6 bytes
+// The loop (loc_8296C610 in the generated copy): for each of n vertices quantized to three big-endian int16 (6 bytes
 // each), v = q * scale + offset (REX_VMADDFP), s = dot(dir, v) as rex_dp_ps_ (mask 0xEF: the products z, y, x, the
 // sums (0 + z) + (y + x)), then the comparison of ((s & v0) | v6) with (v3 & v0) lane by lane, every lane greater: a
 // new best (v3 = s in every lane, r25 = its index, the dequantized vertex stored at r3). One vertex a step, each with
@@ -24,6 +24,33 @@
 #else
 #define SIMDE_ENABLE_NATIVE_ALIASES
 #include <simde/arm/neon.h>
+// PC only: a hot shard that included simde earlier without the aliases (gta4_audio_nx_kernels.h) skips them above.
+#ifndef vld1q_f32
+#define float32x4_t simde_float32x4_t
+#define int16x4_t simde_int16x4_t
+#define uint16x4x3_t simde_uint16x4x3_t
+#define uint32x4_t simde_uint32x4_t
+#define vaddq_f32 simde_vaddq_f32
+#define vandq_u32 simde_vandq_u32
+#define vcgtq_f32 simde_vcgtq_f32
+#define vcvtq_f32_s32 simde_vcvtq_f32_s32
+#define vdupq_n_f32 simde_vdupq_n_f32
+#define vdupq_n_u32 simde_vdupq_n_u32
+#define vfmaq_f32 simde_vfmaq_f32
+#define vld1q_f32 simde_vld1q_f32
+#define vld3_u16 simde_vld3_u16
+#define vmaxvq_u32 simde_vmaxvq_u32
+#define vmovl_s16 simde_vmovl_s16
+#define vmulq_f32 simde_vmulq_f32
+#define vorrq_u32 simde_vorrq_u32
+#define vreinterpret_s16_u8 simde_vreinterpret_s16_u8
+#define vreinterpret_u8_u16 simde_vreinterpret_u8_u16
+#define vreinterpretq_f32_u32 simde_vreinterpretq_f32_u32
+#define vreinterpretq_u32_f32 simde_vreinterpretq_u32_f32
+#define vrev16_u8 simde_vrev16_u8
+#define vst1q_f32 simde_vst1q_f32
+#define vst1q_u32 simde_vst1q_u32
+#endif
 #endif
 
 namespace theft4::gjk {

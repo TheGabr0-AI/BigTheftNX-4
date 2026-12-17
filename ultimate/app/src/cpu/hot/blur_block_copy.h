@@ -1,5 +1,5 @@
 // blur-nx (2026-11-11, CPU batch 2: docs/vector-store-ideas.md VS-07; the user: "do all the exact ones"): the hand
-// natives' block copies inline. sub_822EA3C0's native copies 1 KB and sub_8230A4D8's n blocks of 1 KB with
+// natives' block copies inline. sub_822B0FA8's native copies 1 KB and sub_8230A4D8's n blocks of 1 KB with
 // std::memcpy, which GCC leaves to the C library at that size: devkitA64's memcpy moves 64 bytes a step through eight
 // 8-byte register pairs (ldp/stp x), behind a size dispatch. In the console race of the LTO+PGO build memcpy was 8.8 %
 // of a core, mostly from these two on job workers 3 and 4. Here: 64 bytes a step through four 16-byte registers, no

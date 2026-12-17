@@ -102,8 +102,8 @@ def rewrite_function(lines, stats):
         # the loop steps from comment to comment: the check at the top never saw 'bl' (__imp__sub_X(ctx, base)),
         # 'bctrl' (REX_CALL_INDIRECT_FUNC) or a conditional branch's 'goto', so stores before a call were forwarded to
         # a load after it. GTA IV passes such slots to the callee (r1+A as an argument), which rewrites them: 60,434 of
-        # 7.7 M forwards wrong in 120 s on the PC self-check, at 4 sites (sub_82896650, sub_828962F8, sub_82776AB0
-        # across direct calls, sub_82777B20 across a bctrl). A call (it sets ctx.lr, or names (ctx, base) / REX_CALL)
+        # 7.7 M forwards wrong in 120 s on the PC self-check, at 4 sites (sub_82905248, sub_82904EF0, sub_827E2428
+        # across direct calls, sub_827E3498 across a bctrl). A call (it sets ctx.lr, or names (ctx, base) / REX_CALL)
         # or a jump in the body forgets everything, as the docstring says.
         # renut-ultimate (2026-11-20, port 199; deadpool-nx's bbccab91, its "stack forwarding fix"): the check at the top
         # of the loop sees only the lines it visits there (an instruction's comment line, a label), and each instruction

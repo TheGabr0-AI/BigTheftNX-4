@@ -33,7 +33,9 @@ A private test build. Please read the [disclaimer](../../DISCLAIMER.md): no game
 2. Copy `COPY_TO_SD/switch/theft4-c8t/` (the NRO and `gta4.toml`) to `sdmc:/switch/theft4-c8t/`.
 3. In `sdmc:/switch/theft4-c8t/update/`: your title update 8 files (`default.xex` with the hash above, `update.img`,
    `data/`, `shaders/`, `text/`). Without them the NRO stops at start ("[tu8] no .../update/default.xex" in the log).
-4. Optional: your episode DLC packages in `sdmc:/switch/theft4-c8t/dlc/`.
+4. Optional: your episode DLC packages in `sdmc:/switch/theft4-c8t/dlc/`. Without them the NRO finds an empty
+   folder and installs nothing; the base game needs no DLC. This is read from the code (`dlc_install.cpp`): a session
+   without DLC has not been run on the console yet.
 5. The disc's files:
    - in `sdmc:/switch/theft4-c8t/game_root/`;
    - or, if you have them there already, in `sdmc:/switch/theft4/game/`.

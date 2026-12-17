@@ -31,7 +31,8 @@ always reported separately.
 - Your own dump of **GTA IV for Xbox 360, European release** (the disc's files).
 - Your own **title update 8** files, with its executable applied: `update/default.xex`, 19,939,328 bytes, SHA-256
   `a6f50cae2c622b5ce2ec50256f30454a17ab9f37e47ae2d525c273bbd22585fc`. The code is generated from this exact file.
-- Optional: your own episode DLC packages.
+- Optional: your own episode DLC packages. The base game needs none (the loader skips an empty `dlc/` folder; a
+  session without DLC is still to be run on the console).
 - About 7 GB free on the microSD for the game (more with the DLC), plus the shader cache (~60 MB).
 
 Beta 1 and beta 2 were built from the European `default.xex` without the title update (SHA-256

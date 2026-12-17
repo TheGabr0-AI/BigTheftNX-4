@@ -136,7 +136,10 @@ template <class C, class F>
     C::FN(ctx, base, s);                       \
     if (s.Stopped()) return true;              \
   } while (0)
-// An indirect call (bctrl): a logged run stops before it, as the original's.
+// An indirect call (bctrl): a logged run stops before it, as the original's. Its site cache is a function-local static in
+// the section rex_site_cache. Every Body is static (C8T, 2026-12-17; 828C8588's calls the macro itself): the static of a
+// template with external linkage is COMDAT and, without LTO (the PGOGEN build), GCC refuses it next to a generated copy's
+// plain one in the same section ("section type conflict", banjo_hot_guest.cpp: n_828E57B0.h). Same code and cache.
 #define T4_GFX_CALL_INDIRECT(SITE_FN, SITE, TARGET, ARGS)                \
   do {                                                                 \
     ::banjo::hand::gfx::t_args = (ARGS);                               \
@@ -165,7 +168,7 @@ namespace banjo::hand {
 // Frame 176; no store of its own besides the back chain; r3 at return is not a result (void).
 namespace n_gfx_828CC1A0 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t obj = ctx.r3.u32, idx = ctx.r5.u32, mask_ptr = ctx.r7.u32;
@@ -213,7 +216,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828CC1A0, false)
 // original only loads from it). Frame 160.
 namespace n_gfx_828D41A8 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t a4 = ctx.r4.u32, a6 = ctx.r6.u32, idx = ctx.r7.u32, mask_ptr = ctx.r8.u32;
@@ -253,7 +256,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828D41A8, false)
 // r10 = r3 * 4 as the original leaves it for the callee; r3 = the device, r11 the setter, as the trampoline does.
 namespace n_gfx_828C8588 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t var = ctx.r3.u32;
   if (!S32(s, base, 0x82B0D280u + (var << 2), ctx.r4.u32)) return true;
@@ -291,7 +294,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828C8588, false)
 // would see the stores). Frame 176: the command's high bit is the stale stack word at 80(SP), as the original's.
 namespace n_gfx_82A44B78 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, frame = sp - 176;
   const uint32_t dev = ctx.r3.u32, stage = ctx.r4.u32, tex = ctx.r5.u32;
@@ -357,7 +360,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k82A44B78, false)
 // the guest stack as the original's (its address is the original's, wrapping as stwx). Frame 208.
 namespace n_gfx_828E0048 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, frame = sp - 208;
   const uint32_t stage = ctx.r3.u32, obj = ctx.r4.u32, n = ctx.r5.u32, pairs = ctx.r6.u32;
@@ -447,7 +450,7 @@ template <bool kPlus16, class C, class S>
 
 namespace n_gfx_828C8DB0 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t list = ctx.r3.u32, obj = ctx.r4.u32, fx = ctx.r5.u32, recs = ctx.r6.u32;
@@ -485,7 +488,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828C8DB0, false)
 
 namespace n_gfx_828C8E80 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t list = ctx.r3.u32, obj = ctx.r4.u32, fx = ctx.r5.u32, recs = ctx.r6.u32;
@@ -523,7 +526,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828C8E80, false)
 // r30 and r31 to the guest stack and reloads them; the native keeps them in host registers. Frame 112.
 namespace n_gfx_828E7000 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, geo = ctx.r3.u32;
   const uint32_t lod = L32(base, geo + 72) != 0 ? L32(base, 0x831C6214u) : 0u;
@@ -559,7 +562,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828E7000, false)
 // the original does. Frame 144.
 namespace n_gfx_828BFC00 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t prim = ctx.r3.u32, decl = ctx.r4.u32, vb = ctx.r5.u32, ib = ctx.r6.u32;
@@ -597,7 +600,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828BFC00, false)
 // "after" flag (0x831C3DD9), 827BAEE0; then the current pass and technique (0x831C3DE0) cleared. Frame 160.
 namespace n_gfx_828C6620 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32;
   const uint32_t sh = ctx.r3.u32, a4 = ctx.r4.u32, a5 = ctx.r5.u32;
@@ -704,7 +707,7 @@ template <class S>
 // they are (and / or on the raw bytes give the same bytes in either order). Frame 96.
 namespace n_gfx_828BD250 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, d = ctx.r3.u32, m = ctx.r4.u32;
   const uint32_t mask = 0x831AB6F0u, bits = 0x831AB6D0u;
@@ -743,7 +746,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828BD250, false)
 // as the copy's does.
 namespace n_gfx_828C42F0 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t r10 = ctx.r4.u32 << 2;
   const uint32_t geo = L32(base, r10 + L32(base, ctx.r3.u32 + 4));
@@ -765,7 +768,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828C42F0, false)
 // the original, every load after a call made again. Frame 352.
 namespace n_gfx_828CC298 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, frame = sp - 352;
   const uint32_t obj = ctx.r3.u32, m = ctx.r4.u32, dc = ctx.r5.u32, idx = ctx.r6.u32, flags = ctx.r7.u32;
@@ -822,7 +825,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828CC298, false)
 // its bone's matrix (828CAF58 + the product with r5's matrix, as 828CC298) when the bone changes. Frame 352.
 namespace n_gfx_828D4268 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, frame = sp - 352;
   const uint32_t a4 = ctx.r4.u32, m = ctx.r5.u32, dc = ctx.r6.u32, a7 = ctx.r7.u32, idx = ctx.r8.u32,
@@ -871,7 +874,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828D4268, false)
 // 828C42F0; reached from 828CC298 for every skinned geometry.
 namespace n_gfx_828C4310 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t r10 = L32(base, ctx.r3.u32 + 4), r11 = ctx.r4.u32 << 2;
   const uint32_t geo = L32(base, r11 + r10);
@@ -903,7 +906,7 @@ template <class C, class S, class Tail>
 
 namespace n_gfx_828E0348 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   return gfx_detail_sampler::Entry<C>(ctx, base, s, [&] {
     t_args = ArgMask({3, 4, 5, 6});
@@ -915,7 +918,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828E0348, false)
 
 namespace n_gfx_828E0360 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   return gfx_detail_sampler::Entry<C>(ctx, base, s, [&] {
     t_args = ArgMask({3, 4, 5, 6});
@@ -946,7 +949,7 @@ template <uint32_t kCur, class S, class Tail>
 
 namespace n_gfx_828DFF00 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   return gfx_detail_effect::Make<0x831C5DD8u>(ctx, base, s, [&] {
     t_args = ArgMask({3, 4});
@@ -958,7 +961,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828DFF00, false)
 
 namespace n_gfx_828DFF28 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   return gfx_detail_effect::Make<0x82B0D8BCu>(ctx, base, s, [&] {
     t_args = ArgMask({3, 4});
@@ -984,7 +987,7 @@ namespace gfx_detail_stream {
 
 namespace n_gfx_828BEA58 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t stream = ctx.r3.u32, buf = ctx.r4.u32, a5 = ctx.r5.u32, a6 = ctx.r6.u32;
   uint32_t shift;
@@ -1003,7 +1006,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828BEA58, false)
 
 namespace n_gfx_828BEAA8 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t stream = ctx.r3.u32;
   uint32_t shift;
@@ -1028,7 +1031,7 @@ T4_GFX_ENTRY(::banjo::hand::gfx::k828BEAA8, false)
 // probe 82A020D4 (it only loads, one word per 4 KiB page). Frame 144 + 48n.
 namespace n_gfx_828E57B0 {
 template <class C, class S>
-[[gnu::always_inline]] inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+[[gnu::always_inline]] static inline bool Body(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   using namespace ::banjo::hand::gfx;
   const uint32_t sp = ctx.r1.u32, obj = ctx.r3.u32, src = ctx.r4.u32 + 32u;
   const uint32_t n0 = L16(base, obj + 62);

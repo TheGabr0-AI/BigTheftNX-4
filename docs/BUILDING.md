@@ -64,7 +64,7 @@ project's own icon (`ultimate/app/icon/switch_icon.jpg`, drawn by `tools/ultimat
 3. `set THEFT4_PGO_DIR=ultimate\pgo-<name>` and `tools\ultimate\build_switch.bat pgo`.
 
 A profile only fits the code it was trained on: after any change to the game code or the hooks, train again. Never
-reuse an older profile.
+reuse an older profile. How to check that a build used its profile: section 7.
 
 ## 5. Package
 
@@ -121,3 +121,28 @@ From the C8T final beta on, `ultimate/` is generated from the **title update 8**
    - `update/`: the title update's files, with `default.xex`;
    - `dlc/`: optional;
    - the disc's files in `game_root/` or in `sdmc:/switch/theft4/game/`.
+
+## 7. Checking that a PGO build used its profile
+
+A `pgo` build can finish without errors and still ignore the profile. The build passes `-Wno-coverage-mismatch` and
+`-Wno-missing-profile`, so a log with no profile warnings proves nothing. Three rules:
+
+1. **The same folder path** as the `pgogen` build. GCC finds each object's profile by the object's path: a tree in
+   another folder finds no profile, and says nothing.
+2. **The same generated code.** `ultimate\app\generated` must be byte for byte the one the `pgogen` build compiled.
+   Do not regenerate in between; compare the files' hashes if in doubt.
+3. **Check the link map** (`renut.map`, next to the build's `renut.nro`). Count the code sections the profile marked
+   as hot:
+
+   ```powershell
+   (Select-String -Path renut.map -Pattern '^ \.text\.hot(\.\S*)?(\s|$)').Count
+   ```
+
+   | Build | `.text.hot` sections | Size |
+   |---|---|---|
+   | C8T LTO (no profile) | 1,094 | 2.43 MiB |
+   | C8T PGO | 2,955 | 6.93 MiB |
+
+   A PGO build with about as many hot sections as the LTO build did not use its profile.
+
+Only a console A/B at stock clocks shows whether the profile makes the build faster ([TESTING.md](TESTING.md)).

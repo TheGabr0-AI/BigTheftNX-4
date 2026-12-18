@@ -24,8 +24,10 @@ A private test build. Please read the [disclaimer](../../DISCLAIMER.md): no game
 - **Volume.** +5 dB, adjustable with `t4_audio_output_gain_db`.
 - **Switch button icons.** Aibex-dre's icons, if you make `switch_icons.t4d` from their NoFlicker Plus patcher with
   `tools/ultimate/switch_icons.py`.
-- **Performance.** Measured on the console at stock clocks: about 19 fps on average over an 11-minute session. That
-  is below the European builds with a profile (about 21 fps). Beta 2's 30 fps were measured overclocked.
+- **Performance.** Measured on the console at stock clocks: 19.2 fps mean (16.6 median) over an 11-minute session.
+  That is below the European builds with a profile (about 21 fps). Beta 2's 30 fps were measured overclocked. The
+  session also compiled 63 shaders while playing (30 of them blocking); a run with a warm shader cache has not been
+  measured yet.
 
 ## Install
 
@@ -46,8 +48,9 @@ Stock clocks: no overclock profile is needed. The first start builds the shader 
 ## Known issues
 
 - **Pop-in** of buildings, vegetation, objects, reflections and shadows while driving. The game's streaming memory
-  fills to its own limit in about a minute; after that it waits for memory, and at 15-20 fps it starts half as many
-  reads a second as the Xbox 360 at 30. Work continues in separate test builds. Nothing that lowers the draw
+  fills to its own limit (about 221.5 MiB on TU8) in about a minute; after that new requests wait until the game frees
+  memory. The loader starts its reads once per frame, so at 15-20 fps it starts fewer reads a second than at 30.
+  +16 MiB did not help. There is no fix yet: [docs/POP-IN.md](../../docs/POP-IN.md). Nothing that lowers the draw
   distance, the quality or the density will be used.
 - **Audio dropouts** when the SD card is busy with streaming and the CPU is saturated (heavy scenes).
 - **Indoors and in busy scenes**, below 20 fps at stock clocks.
@@ -62,5 +65,8 @@ After a session with a problem, close the game (HOME, X) and send:
 - the `gta4.toml` you used, if you changed it;
 - a video, or the time the problem appeared, and what you were doing (on foot, driving, indoors, at night);
 - whether the console was overclocked: please test at stock clocks first.
+
+How to compare builds, and what to record: [docs/TESTING.md](../../docs/TESTING.md). Settings:
+[docs/CONFIGURATION.md](../../docs/CONFIGURATION.md).
 
 Support the development: https://buymeacoffee.com/gabryboy12h

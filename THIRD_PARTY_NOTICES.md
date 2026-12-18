@@ -28,3 +28,18 @@ files are put in this repository).
 
 Not taken: Renut's renderer (sa2-nx `app/src/renut_engine`), which has no licence file; LibertyRecompAndroid's
 `*_guest.inc` files and kabba536's `switch_audio_fast.cpp`, which are translated game code.
+
+## libmspack (LZX decoder)
+
+[libmspack](https://www.cabextract.org.uk/libmspack/) by Stuart Caie, version 0.11alpha, decompresses LZX: the
+executable and GTA IV's streamed resources. It comes from the Ultimate Base's pinned commit
+(`tools/ultimate/BASE_COMMIT`, `sdk/thirdparty/libmspack`). Licence: LGPL-2.1.
+
+| File here | What it is |
+|---|---|
+| `tools/ultimate/libmspack/lzx.h`, `lzxd.c` | libmspack's LZX decoder with one change (2026-12-13): a flag for the Xbox 360's chunked LZX. `tools/ultimate/fetch_sdk_thirdparty.ps1` puts them in place of the originals. Details: `tools/ultimate/libmspack/README.md` |
+| `ultimate/sdk/src/system/lzxd_fast.c` | a further copy of that `lzxd.c` with an 8-byte match copy; its header says what changed |
+| `tools/ultimate/libmspack/COPYING.LIB` | libmspack's licence text (GNU LGPL 2.1), as libmspack distributes it |
+
+The rest of libmspack is not stored here. `fetch_sdk_thirdparty.ps1` takes it, with its licence, from the Ultimate
+Base's pinned commit (see also `ultimate/THIRD_PARTY_NOTICES.md`).

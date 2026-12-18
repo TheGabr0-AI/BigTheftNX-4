@@ -58,7 +58,7 @@ struct TextureFetchConstant {
 static_assert(sizeof(TextureFetchConstant) == 24);
 
 // A texture header holds the CPU addresses of its base and mip data; the
-// GPU address is what D3DDevice_SetTexture (0x821FE558) writes into the
+// GPU address is what D3DDevice_SetTexture (0x822813F8) writes into the
 // device's fetch constant: the low 29 bits, plus 4 KB for the 0xE0000000
 // (4 KB page) physical view, which starts at physical 0x1000.
 constexpr u32 CpuToGpuAddress(u32 cpu_address) {
@@ -215,7 +215,7 @@ static_assert(sizeof(ControlPacket) == 48);
 
 // Public D3DDevice (0x2B00 bytes in N&B's XDK) followed by the CDevice-private
 // tail of the 0x5E00-byte allocation Direct3D_CreateDevice makes.
-constexpr u32 kDeviceAllocSize = 22400;  // theft4: GTA IV (2.0.6274), sub_829D0218 `li r3,22400` (katamari-nx: 0x5E00->0x5700)
+constexpr u32 kDeviceAllocSize = 22400;  // theft4: GTA IV (2.0.6274), sub_82A416B8 `li r3,22400` (katamari-nx: 0x5E00->0x5700)
 constexpr u32 kDeviceAlignment = 0x80;
 
 struct Device {
@@ -266,10 +266,10 @@ static_assert(offsetof(Device, m_MaxAnisotropy) == 0x2A70);
 static_assert(offsetof(Device, m_ZFilter) == 0x2A8A);
 
 // CDevice-private fields Direct3D_CreateDevice initialises (byte offsets into
-// the allocation, from its decompilation at 0x82634990).
+// the allocation, from its decompilation at 0x826922B0).
 constexpr u32 kDeviceOffsetCreationThreadId = 10888;  // GetCurrentThreadId()
 constexpr u32 kDeviceOffsetIsTitleProcess = 10892;    // KeGetCurrentProcessType() == 2
-constexpr u32 kDeviceOffsetBehaviorFlags = 22280;     // Direct3D_CreateDevice arg 4 (theft4: GTA IV, sub_829D0218 `stw r30,22280(r31)`; katamari-nx: 23980->22264)
+constexpr u32 kDeviceOffsetBehaviorFlags = 22280;     // Direct3D_CreateDevice arg 4 (theft4: GTA IV, sub_82A416B8 `stw r30,22280(r31)`; katamari-nx: 23980->22264)
 
 // Bound objects the Set* calls store in the CDevice-private area (guest VAs).
 // TU3's CDevice grew by 4 bytes from 0x2AC0 and by 8 from 0x2E30; the fields
@@ -294,12 +294,12 @@ constexpr u32 kDeviceOffsetTessellationControl = 0x2978;
 constexpr u32 kDeviceOffsetMaxTessellationLevel = 0x297C;
 constexpr u32 kDeviceOffsetMinTessellationLevel = 0x2980;
 // Tile predication mask of the draws that follow, ~0 for none
-// (D3DDevice_SetPredication 0x821C9240 and SetCommandBufferPredication).
+// (D3DDevice_SetPredication 0x82292AE8 and SetCommandBufferPredication).
 // Bits 2i and 2i+1 run the commands in tile i's pass of predicated tiling (Z
 // and render).
 constexpr u32 kDeviceOffsetPredication = 0x319C;  // katamari-nx: 0x31AC->0x319C
 // D3DCommandBuffer being recorded (BeginCommandBuffer sets, End clears).
-constexpr u32 kDeviceOffsetCommandBuffer = 13500;  // theft4: GTA IV, sub_829D76F0 `lwz r3,13500(r31)` (katamari-nx: 13516->13492)
+constexpr u32 kDeviceOffsetCommandBuffer = 13500;  // theft4: GTA IV, sub_82A48B90 `lwz r3,13500(r31)` (katamari-nx: 13516->13492)
 // The leading part of the device the draw, clear and resolve paths read (up
 // to and including kDeviceOffsetPredication); a copy of it stands in for the
 // device when a recorded command buffer is replayed.
@@ -309,10 +309,10 @@ static_assert(kDeviceOffsetPredication + 4 <= kDeviceSnapshotSize);
 // m_pRing the inline end of BeginVertices / BeginIndexedVertices restores.
 constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3474;  // katamari-nx: 0x3484->0x3474
 // Swap bookkeeping (D3DDevice_Swap 0x822554F8).
-constexpr u32 kDeviceOffsetSwapCount = 16544;  // theft4: GTA IV, Swap sub_829D5338 `lwz/stw r11,16544(r31)` (katamari-nx: 0x40B0->0x4098)
+constexpr u32 kDeviceOffsetSwapCount = 16544;  // theft4: GTA IV, Swap sub_82A467D8 `lwz/stw r11,16544(r31)` (katamari-nx: 0x40B0->0x4098)
 constexpr u32 kDeviceOffsetFenceTag = 0x2A9C;         // current fence tag
 constexpr u32 kDeviceOffsetSwapFenceTag = 0x2AB0;     // fence tag at the last Swap
-constexpr u32 kDeviceOffsetPresentFenceTag = 14924;  // fence tag of the last presented frame (theft4: GTA IV, Swap sub_829D5338 `stw r30,14924(r31)`; katamari-nx: 0x3A5C->0x3A44)
+constexpr u32 kDeviceOffsetPresentFenceTag = 14924;  // fence tag of the last presented frame (theft4: GTA IV, Swap sub_82A467D8 `stw r30,14924(r31)`; katamari-nx: 0x3A5C->0x3A44)
 constexpr u32 kDeviceOffsetSwapFlags = 0x2ABD;
 constexpr u8 kSwapFlagPending = 0x10;
 
@@ -330,7 +330,7 @@ constexpr u32 IndexBufferEndian(u32 common) {
   return (common >> 29) & 3;
 }
 
-// D3DSURFACE after its Resource header (SetSurfaceHeader 0x8263E60C).
+// D3DSURFACE after its Resource header (SetSurfaceHeader 0x82527234).
 struct SurfaceDesc {
   be_u32 SurfaceInfo;  // +0x18 RB_SURFACE_INFO: pitch 0-13, msaa 16-17
   be_u32 ColorInfo;    // +0x1C RB_COLOR_INFO / RB_DEPTH_INFO: EDRAM base, format at 16

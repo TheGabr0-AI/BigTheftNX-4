@@ -363,6 +363,20 @@ public:
 
     // A game_root folder next to the executable is used when no path was given.
     // On the Switch that is sdmc:/switch/theft4-ultimate/game_root (the extracted disc).
+    // C6-TU8 (2026-12-15): this NRO's code is generated from the title update 8 executable, so that executable must be
+    // the one loaded. It is read from the update folder next to the NRO (update:\, with the update's data files),
+    // while the disc's files stay in the shared game folder: one copy of the game on the card for every NRO.
+    void OnLoadXexImage(std::string& xex_image) override {
+        std::error_code ec;
+        const auto tu = rex::filesystem::GetExecutableFolder() / "update" / "default.xex";
+        if (std::filesystem::is_regular_file(tu, ec)) {
+            xex_image = "update:\\default.xex";
+            REXLOG_INFO("[tu8] the executable: {} (update:\\default.xex)", tu.string());
+        } else {
+            REXLOG_ERROR("[tu8] no {}: this NRO needs GTA IV's title update 8 default.xex there", tu.string());
+        }
+    }
+
     void OnConfigurePaths(rex::PathConfig& paths) override {
 #if defined(KATAMARI_BUILTIN_CONFIG)
         // The player's settings file. Not renut.toml: the test builds' full one, left on an SD card, would override
@@ -390,6 +404,16 @@ public:
             }
         }
 #endif
+        // pgr4-nx (2026-12-04): the title update's data (UPDATE:\Pgr4TitleUpdate.bin, which PGR4 opens) in an "update"
+        // folder next to the NRO / exe, as game_root, when no path was given (--update_data_root on the PC's tests).
+        if (paths.update_data_root.empty()) {
+            const auto folder = rex::filesystem::GetExecutableFolder();
+            std::error_code ec;
+            const auto update = folder / "update";
+            if (!folder.empty() && std::filesystem::is_directory(update, ec)) {
+                paths.update_data_root = update;
+            }
+        }
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
     }
 

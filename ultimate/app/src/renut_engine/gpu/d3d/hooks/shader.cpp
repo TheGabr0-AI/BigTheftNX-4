@@ -179,8 +179,8 @@ void ReleaseHostShader(ShaderRecord *record) {
   KeepShader(record->entry, std::move(last));
 }
 
-// Where D3DDevice_CreateVertexShader / CreatePixelShader (0x826377C0 /
-// 0x826375D8) lay out a shader object: the container's virtual part copied
+// Where D3DDevice_CreateVertexShader / CreatePixelShader (0x82695090 /
+// 0x82694EA8) lay out a shader object: the container's virtual part copied
 // after the D3D header, and a pointer to its physical part (literal constants
 // and microcode). Objects in bundles have the same layout.
 constexpr u32 kVertexShaderContainer = 0x368;
@@ -647,7 +647,7 @@ bool BindingsLockFree() {
 // Under g_bindings_mutex.
 void NoteLastBindingFast(u32 shader_va, u32 id) {
   if (g_last_binding_fast_full.load(std::memory_order_relaxed)) {
-    g_last_binding_gen.fetch_add(1, std::memory_order_release);  // ssasr-nx (batch 5 H9): the map changed
+    g_last_binding_gen.fetch_add(1, std::memory_order_release), NoteDrawBindingsChanged();  // ssasr-nx (batch 5 H9): the map changed
     return;
   }
   const uint64_t entry = (uint64_t(shader_va) << 32) | id;
@@ -656,13 +656,13 @@ void NoteLastBindingFast(u32 shader_va, u32 id) {
     if (e == 0 || u32(e >> 32) == shader_va) {
       if (e != entry) {
         g_last_binding_fast[slot].store(entry, std::memory_order_release);
-        g_last_binding_gen.fetch_add(1, std::memory_order_release);  // ssasr-nx (batch 5 H9)
+        g_last_binding_gen.fetch_add(1, std::memory_order_release), NoteDrawBindingsChanged();  // ssasr-nx (batch 5 H9)
       }
       return;
     }
   }
   g_last_binding_fast_full.store(true, std::memory_order_release);
-  g_last_binding_gen.fetch_add(1, std::memory_order_release);  // ssasr-nx (batch 5 H9)
+  g_last_binding_gen.fetch_add(1, std::memory_order_release), NoteDrawBindingsChanged();  // ssasr-nx (batch 5 H9)
 }
 
 u32 InternBinding(u32 shader_va, const VertexDeclarationRecord &declaration, const u32 (&strides)[d3d::kMaxStreams]) {
@@ -937,7 +937,7 @@ void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
   NoteInPlaceShader(shader_va, kind, sort_entry);  // blur-nx (2026-11-13, #13's fix): after the item above is queued
 }
 
-// void XGRegisterVertexShader(D3DVertexShader *pShader, void *pPhysicalPart) [0x826376C8]
+// void XGRegisterVertexShader(D3DVertexShader *pShader, void *pPhysicalPart) [0x82694F98]
 // As the original: the header (a vertex shader of one reference), and for
 // each of its bind slots (two when the container's flag 0x20 is set) the
 // vertex fetch instructions copied from the microcode into the slot.
@@ -975,7 +975,7 @@ void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
   RegisterGuestShader(shader, physical, false);
 }
 
-// void XGRegisterPixelShader(D3DPixelShader *pShader, void *pPhysicalPart) [0x826375A0]
+// void XGRegisterPixelShader(D3DPixelShader *pShader, void *pPhysicalPart) [0x82694E70]
 void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
   auto *bytes = GuestPtr<u8>(shader);
   if (!bytes)
@@ -989,18 +989,18 @@ void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
   RegisterGuestShader(shader, physical, true);
 }
 
-// D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [0x826377C0]
+// D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [0x82695090]
 u32 D3DDevice_CreateVertexShader_hook(mapped_u32 function) {
   return CreateShaderRecord(static_cast<const be_u32 *>(function), false);
 }
 
-// D3DPixelShader *D3DDevice_CreatePixelShader(const DWORD *pFunction) [0x826375D8]
+// D3DPixelShader *D3DDevice_CreatePixelShader(const DWORD *pFunction) [0x82694EA8]
 u32 D3DDevice_CreatePixelShader_hook(mapped_u32 function) {
   return CreateShaderRecord(static_cast<const be_u32 *>(function), true);
 }
 
 // D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(
-//     const D3DVERTEXELEMENT9 *pVertexElements) [0x826379A0]
+//     const D3DVERTEXELEMENT9 *pVertexElements) [0x82695270]
 u32 D3DDevice_CreateVertexDeclaration_hook(rex::MappedPtr<GuestVertexElement> elements) {
   if (!elements)
     return 0;
@@ -1036,7 +1036,7 @@ u32 D3DDevice_CreateVertexDeclaration_hook(rex::MappedPtr<GuestVertexElement> el
 }
 
 // void D3DVertexShader_Bind(D3DVertexShader *pShader, D3DVertexDeclaration *pDecl,
-//     const DWORD *pStreamStrides) [0x82628580] (TU3's build dropped the unused
+//     const DWORD *pStreamStrides) [0x8264E0A0] (TU3's build dropped the unused
 // Flags and Index of the first release's)
 // Patches a CVertexShader's vertex fetches to a declaration and the strides of
 // streams 0..(highest stream in the declaration). Draws take their input layout
@@ -1066,46 +1066,46 @@ void D3DVertexShader_Bind_hook(u32 shader_va, u32 declaration_va, mapped_u32 str
 
 } // namespace
 
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D6120, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // katamari-nx: N&B sub_826377C0, signature 0.85 (next 0.55)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D6010, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // katamari-nx: N&B sub_826375D8, D3DDevice_CreatePixelShader: CreateVertexShader takes sub_824D6120 (0.85); this one's next best, 0.66  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D4C50, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // katamari-nx: N&B sub_826379A0, signature 0.77 (next 0.47)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263FBD0, D3DVertexShader_Bind_hook);  // D3DVertexShader_Bind  // katamari-nx: not hooked (D3DVertexShader_Bind: no clear counterpart (sig 0.35/0.28))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D4838, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // katamari-nx: N&B sub_826376C8, signature 0.91 (next 0.32)  // theft4: not hooked on GTA IV (Katamari's address)
-BANJO_RENUT_UNHOOKED_HOOK(sub_826375A0, XGRegisterPixelShader_hook);  // XGRegisterPixelShader  // katamari-nx: not hooked (XGRegisterPixelShader: no counterpart (sig 0.26))
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D6120, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // katamari-nx: N&B sub_82695090, signature 0.85 (next 0.55)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D6010, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // katamari-nx: N&B sub_82694EA8, D3DDevice_CreatePixelShader: CreateVertexShader takes sub_824D6120 (0.85); this one's next best, 0.66  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82620990, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // katamari-nx: N&B sub_82695270, signature 0.77 (next 0.47)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82528800, D3DVertexShader_Bind_hook);  // D3DVertexShader_Bind  // katamari-nx: not hooked (D3DVertexShader_Bind: no clear counterpart (sig 0.35/0.28))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82620578, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // katamari-nx: N&B sub_82694F98, signature 0.91 (next 0.32)  // theft4: not hooked on GTA IV (Katamari's address)
+BANJO_RENUT_UNHOOKED_HOOK(sub_82694E70, XGRegisterPixelShader_hook);  // XGRegisterPixelShader  // katamari-nx: not hooked (XGRegisterPixelShader: no counterpart (sig 0.26))
 
 // ---------------------------------------------------------------------------------------------------------------------
 // theft4 (2026-11-12, docs/switch-port/20 U4b): GTA IV's shader and declaration creation (European base, Direct3D
 // 2.0.6274), as the renderer GTA IV ran on the console (runs 66-72) hooks it: GTA IV's own function makes the object
 // (D3DDevice_CreateVertexShader / CreatePixelShader take the microcode container, whose physical part follows the
 // virtual part, and return the shader object with a copy of the container at the offsets N&B's objects have it:
-// +0x368 vertex, sub_829D1818 copies to +872; +0x28 pixel, sub_829D1708 copies to +40), then the host side is
+// +0x368 vertex, sub_82A42CB8 copies to +872; +0x28 pixel, sub_82A42BA8 copies to +40), then the host side is
 // registered (RegisterGuestShader by the container's hash; RegisterGuestDeclaration). The base's native bodies, which
 // make the objects themselves as records, are for games whose state setters Renut hooks too; GTA IV's stay its own.
-// D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [sub_829D1818]
-BANJO_RENUT_HOOK_RAW(sub_829D1818) {
+// D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [sub_82A42CB8]
+BANJO_RENUT_HOOK_RAW(sub_82A42CB8) {
   const u32 function_va = ctx.r3.u32;
   const auto *header = GuestPtr<const d3d::ShaderContainer>(function_va);
   const u32 physical = header ? function_va + u32(header->virtualSize) : 0;
-  __imp__sub_829D1818(ctx, base);
+  __imp__sub_82A42CB8(ctx, base);
   if (const u32 shader = ctx.r3.u32; shader && physical)
     RegisterGuestShader(shader, physical, false);
 }
 
-// D3DPixelShader *D3DDevice_CreatePixelShader(const DWORD *pFunction) [sub_829D1708]
-BANJO_RENUT_HOOK_RAW(sub_829D1708) {
+// D3DPixelShader *D3DDevice_CreatePixelShader(const DWORD *pFunction) [sub_82A42BA8]
+BANJO_RENUT_HOOK_RAW(sub_82A42BA8) {
   const u32 function_va = ctx.r3.u32;
   const auto *header = GuestPtr<const d3d::ShaderContainer>(function_va);
   const u32 physical = header ? function_va + u32(header->virtualSize) : 0;
-  __imp__sub_829D1708(ctx, base);
+  __imp__sub_82A42BA8(ctx, base);
   if (const u32 shader = ctx.r3.u32; shader && physical)
     RegisterGuestShader(shader, physical, true);
 }
 
-// D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(const D3DVERTEXELEMENT9*) [sub_829D1598; SA2 sub_8255E198;
-// N&B 0x8264EA90]: counts the elements up to Stream 0xFF, allocates and fills the object (sub_829D14A8).
-BANJO_RENUT_HOOK_RAW(sub_829D1598) {
+// D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(const D3DVERTEXELEMENT9*) [sub_82A42A38; SA2 sub_82598E08;
+// N&B 0x826B23B0]: counts the elements up to Stream 0xFF, allocates and fills the object (sub_82A42948).
+BANJO_RENUT_HOOK_RAW(sub_82A42A38) {
   const u32 elements_va = ctx.r3.u32;
-  __imp__sub_829D1598(ctx, base);
+  __imp__sub_82A42A38(ctx, base);
   const u32 declaration = ctx.r3.u32;
   if (const auto *elements = declaration ? GuestPtr<const GuestVertexElement>(elements_va) : nullptr)
     RegisterGuestDeclaration(declaration, elements);

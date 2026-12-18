@@ -21,6 +21,16 @@ REXCVAR_DEFINE_BOOL(banjo_noncpu_enhancements, true, "Banjo/Enhancements",
                     "Master switch of the non-CPU enhancements: GPU, driver and storage side (each also has its own "
                     "key). false = all of them off")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Theft4-NX C8T: the memory predictor's rules (app/src/cpu/hot/prefetch_ahead.txt, put in the code by
+// tools/prefetch_ahead.py) on or off in the same NRO, for the A/B on the console. Off by default until the A/B says so.
+REXCVAR_DEFINE_BOOL(renut_prefetch_rules, false, "Banjo/Enhancements",
+                    "C8T: the memory predictor's look-aheads (GTA IV's rules from the PC census). Only hints: off or "
+                    "on, the game computes the same. Read at start-up")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Read by every rule (tools/prefetch_ahead.py, REX_PF_ON_); set once below, before the game's code runs much.
+extern "C" {
+bool rex_pf_rules_on = false;
+}
 
 // The verify configuration (configs/banjo_cpu_verify.toml): the same CPU enhancements, with every self-check of the
 // renderer's fast paths comparing on EVERY use instead of the first masseffect_native_verify_n, and the native game
@@ -336,6 +346,8 @@ void ApplyMasterSwitches() {
 }
 
 void LogEnhancements() {
+  rex_pf_rules_on = REXCVAR_GET(renut_prefetch_rules);
+  REXLOG_INFO("[prefetch] the memory predictor's rules: {} (renut_prefetch_rules)", rex_pf_rules_on ? "ON" : "off");
   struct Row {
     const char* key;
     EnhancementGroup group;

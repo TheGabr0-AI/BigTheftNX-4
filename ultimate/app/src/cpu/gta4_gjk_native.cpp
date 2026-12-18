@@ -10,7 +10,7 @@
 #include "cpu/hot/gta4_gjk_native.h"
 
 REXCVAR_DEFINE_BOOL(t4_gjk_native, true, "Theft4/U47",
-                    "U47 GJ1: RAGE's GJK support loop (sub_8290CEA8, the collision's hottest loop) four vertices a step "
+                    "U47 GJ1: RAGE's GJK support loop (sub_8296C540, the collision's hottest loop) four vertices a step "
                     "in NEON, exact (the same floats and the same vertex chosen; tools/ultimate/tests "
                     "gjk_support_test). False: the generated loop, one vertex a step. Live");
 

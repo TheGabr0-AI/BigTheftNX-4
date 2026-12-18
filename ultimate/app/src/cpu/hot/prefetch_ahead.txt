@@ -1,0 +1,15 @@
+# Prefetch rules (tools/prefetch_ahead.py), found by tools/prefetch_tune.py on a trace of this game.
+# Theft4-NX C8T (2026-12-17): GTA IV TU8, from the PC census v2 traces (learnt on baseA + v2pauseB, all threads; unseen userF9
+# -1.20 % of the cycles in the cache model). Run only with renut_prefetch_rules = true (off by default): prefetches and, for the
+# array rule, one read on the same 4 KB page through the look-ahead fault table; no store.
+82199930 ahead 64    # sub_821997F8 lfs f13,8(r31): without it +0.47 % of the cycles
+8219AF84 lines 74 184    # sub_8219AE90 lwz r3,0(r4): without it +0.14 % of the cycles
+821A07F4 ahead 64    # sub_821A0788 lwz r10,4(r3): without it +0.13 % of the cycles
+821BB72C lines 8 64    # sub_821BB6D8 lwz r29,0(r11): without it +0.08 % of the cycles
+828C8DFC ahead 64    # sub_828C8DB0 lbzx r8,r9,r11: without it +0.07 % of the cycles
+828C446C array 8 64 24 2624f 3530f    # sub_828C4338 lwzx r3,r11,r9: without it +0.07 % of the cycles
+821D6358 lines 64    # sub_821D6260 lwzx r29,r11,r23: without it +0.07 % of the cycles
+828E70A0 lines 28 1324    # sub_828E7000 lwzx r5,r10,r31: without it +0.06 % of the cycles
+828C42FC ahead 128f    # sub_828C42F0 lwz r11,0(r3): without it +0.04 % of the cycles
+828E0098 ahead 64    # sub_828E0048 lwz r11,0(r4): without it +0.03 % of the cycles
+828C65D8 ahead 64    # sub_828C6568 lbzx r11,r11,r30: without it +0.02 % of the cycles

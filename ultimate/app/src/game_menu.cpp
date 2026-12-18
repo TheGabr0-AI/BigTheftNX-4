@@ -27,6 +27,7 @@
 #include <rex/ui/overlay/achievement_icon_cache.h>
 
 #include "game_menu_fonts.h"
+#include "renut_engine/gpu/banjo_renut_tuning.h"  // port 540: MsaaPerMode / SmaaPerMode
 #include "game_menu_text.h"  // blur-nx (2026-11-18): the menu's text in the Xbox 360's twelve languages
 #include "cpu/gta4_debug_options.h"  // theft4-nx (2026-11-19, U20): the Debug, Bench and Threads tabs
 #include "cpu/gta4_threads.h"
@@ -374,6 +375,74 @@ Choice Q(std::string label, std::string raw) {  // a string key: quoted in the f
 }
 std::vector<Choice> OnOff() { return {C("On", "true", "true"), C("Off", "false", "false")}; }
 
+// Port 540 (pgr3-nx's menu rows, 12 languages): the mode in a split row's label, and the right-stick throttle row.
+struct ModeText {
+  const char *handheld, *docked;
+};
+inline const ModeText kModeText[blur::kMenuLanguages] = {
+    {"handheld", "TV"},          {"portable", "TV"},        {"Handheld", "TV"},        {"portatile", "TV"},
+    {"portátil", "TV"},          {"przenośny", "TV"},       {"портативный", "ТВ"},     {"portátil", "TV"},
+    {"携帯モード", "TVモード"}, {"휴대 모드", "TV 모드"}, {"掌机模式", "电视模式"}, {"掌機模式", "TV模式"},
+};
+
+struct ThrottleText {
+  const char *label, *help;
+};
+inline const ThrottleText kThrottleText[blur::kMenuLanguages] = {
+    {"Right stick throttle",
+     "Push the right stick right to accelerate: all the way is full throttle, halfway is half. The right stick no "
+     "longer moves the camera; ZR still accelerates fully."},
+    {"Accélérateur au stick droit",
+     "Poussez le stick droit vers la droite pour accélérer : à fond, plein gaz ; à mi-course, la moitié. Le stick droit "
+     "ne déplace plus la caméra ; ZR accélère toujours à fond."},
+    {"Gas mit dem rechten Stick",
+     "Rechten Stick nach rechts drücken, um Gas zu geben: ganz ausgelenkt ist Vollgas, halb ist halbes Gas. Der rechte "
+     "Stick bewegt die Kamera nicht mehr; ZR gibt weiterhin Vollgas."},
+    {"Acceleratore sulla levetta destra",
+     "Spingi la levetta destra verso destra per accelerare: fino in fondo è il massimo, a metà è metà. La levetta destra "
+     "non muove più la telecamera; ZR accelera ancora al massimo."},
+    {"Acelerador en el stick derecho",
+     "Empuja el stick derecho hacia la derecha para acelerar: a fondo es aceleración máxima; a medias, la mitad. El "
+     "stick derecho ya no mueve la cámara; ZR sigue acelerando al máximo."},
+    {"Gaz na prawej gałce",
+     "Przechyl prawą gałkę w prawo, aby przyspieszać: do końca to pełny gaz, do połowy – połowa. Prawa gałka nie porusza "
+     "już kamerą; ZR nadal daje pełny gaz."},
+    {"Газ правым стиком",
+     "Отклоните правый стик вправо для газа: до упора — полный газ, наполовину — половина. Правый стик больше не "
+     "управляет камерой; ZR по-прежнему даёт полный газ."},
+    {"Acelerador no analógico direito",
+     "Empurre o analógico direito para a direita para acelerar: até ao fim é aceleração máxima, a meio é metade. O "
+     "analógico direito deixa de mover a câmara; ZR continua a acelerar ao máximo."},
+    {"右スティックでアクセル",
+     "右スティックを右に倒すとアクセル：最後まで倒すと全開、半分で半分。右スティックでカメラは動かなくなります。ZRは引き続き全開です。"},
+    {"오른쪽 스틱 가속",
+     "오른쪽 스틱을 오른쪽으로 밀면 가속: 끝까지 밀면 최대, 절반이면 절반. 오른쪽 스틱으로 카메라를 움직일 수 없게 됩니다. ZR은 계속 "
+     "최대 가속입니다."},
+    {"右摇杆油门", "向右推右摇杆加速：推到底为全油门，推一半为一半油门。右摇杆不再控制镜头；ZR 仍为全油门。"},
+    {"右搖桿油門", "向右推右搖桿加速：推到底為全油門，推一半為一半油門。右搖桿不再控制鏡頭；ZR 仍為全油門。"},
+};
+
+// A row as two, one per console mode (the keys msaa_level_handheld / _docked, banjo_renut_smaa_handheld / _docked): each
+// its own value, both with the single row's default (the per-mode keys' defaults are the single keys'). Only when the
+// per-mode keys rule (banjo_renut_tuning.cpp: not for a config that sets only the single key, where the single row
+// stays and its writes are the ones read) and both keys exist in this build.
+void SplitRow(std::vector<Setting>& s, const std::string& key, bool per_mode, const ModeText& mode) {
+  if (!per_mode || !rex::cvar::GetFlagInfo(key + "_handheld") || !rex::cvar::GetFlagInfo(key + "_docked"))
+    return;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i].key != key)
+      continue;
+    Setting h = s[i], d = s[i];
+    h.key = key + "_handheld";
+    d.key = key + "_docked";
+    h.label = s[i].label + " (" + mode.handheld + ")";
+    d.label = s[i].label + " (" + mode.docked + ")";
+    s[i] = std::move(h);
+    s.insert(s.begin() + long(i) + 1, std::move(d));
+    return;
+  }
+}
+
 std::vector<Setting> MakeSettings(const std::string& file) {
   std::vector<Setting> s;
   auto add = [&](int label, std::string key, bool restart, std::vector<Choice> choices, int def, std::string help,
@@ -438,12 +507,58 @@ std::vector<Setting> MakeSettings(const std::string& file) {
 #endif
   add(T_MSAA, "msaa_level", false, {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4")}, kMsaaDefault,
       Tr(H_MSAA));
+  // Port 540 (pgr3-nx): MSAA and SMAA per console mode, when the per-mode keys rule (else the rows above stay as they
+  // are: they write the keys that are read).
+  {
+    const ModeText& mode = kModeText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
+    SplitRow(s, "banjo_renut_smaa", banjo::renut_gpu::SmaaPerMode(), mode);
+    SplitRow(s, "msaa_level", banjo::renut_gpu::MsaaPerMode(), mode);
+  }
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
+  // BigTheftNX-4 A4 (phase 10): the FPS counter, off in the built-in settings (gta4_switch_defaults.toml), back on from
+  // here (read at start: after a restart). English only, as the gyro row below.
+  {
+    Setting x;
+    x.label = "FPS counter";
+    x.key = "banjo_show_fps";
+    x.restart = true;
+    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
+    x.default_choice = 0;
+    x.help = "Frames a second and the CPU and GPU times in the top-left corner. Applies after a restart.";
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
+  // BigTheftNX-4 A4 (G1, gta4_gyro.cpp): gyro aiming, off by default; live.
+  if (rex::cvar::GetFlagInfo("t4_gyro_mode")) {
+    Setting x;
+    x.label = "Gyro aiming";
+    x.key = "t4_gyro_mode";
+    x.restart = false;
+    x.choices = {C(Tr(C_OFF), "0", "0"), C("Always", "1", "1"), C("While aiming (ZL)", "2", "2")};
+    x.default_choice = 0;
+    x.help = "Turns the camera with the console's (or the right Joy-Con's) motion, added to the right stick. Hold the "
+             "console still for a second when it starts. Sensitivity and axes: t4_gyro_* in the toml.";
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
+  // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
+  // the key is defined (the Switch's input driver).
+  if (rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
+    const ThrottleText& tt = kThrottleText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
+    Setting x;
+    x.label = tt.label;
+    x.key = "input_right_stick_throttle";
+    x.help = tt.help;
+    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
+    x.default_choice = 0;
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
   // combo to open the menu"): input_menu_combo; any other set in the file shows as it is written.
   add(T_MENUBUTTONS, "input_menu_combo", false,
@@ -459,7 +574,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   for (Setting& x : s)  // the render targets are made anew for these: once, when the menu closes
     if (x.key == "banjo_renut_render_height_handheld" || x.key == "banjo_renut_render_height_docked" ||
         x.key == "banjo_renut_dynamic_resolution_handheld" || x.key == "banjo_renut_dynamic_resolution_docked" ||
-        x.key == "msaa_level")
+        x.key == "msaa_level" || x.key == "msaa_level_handheld" || x.key == "msaa_level_docked")
       x.apply_on_close = true;
   add(T_MENUFONT, "menu_font", false,
       {Q(Tr(C_SYSTEM), "System"), Q(Tr(C_PIXEL), "Pixel"), Q("Roboto", "Roboto"), Q("Karla", "Karla"),
@@ -1066,6 +1181,7 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
     Open();
   if (state_ == State::kClosed)
     return;
+  rex::ui::NoteGameInputBlockDrawn();  // port 524 (lp3-nx): the input block holds while the menu is drawn
   // Port 436 (2026-11-30; Theft4-NX's U21): proof in the log that the menu is drawn and presented, not only open (its
   // first frame and its 120th), with the overlay's counts.
   if (++draws_since_open_ == 1 || draws_since_open_ == 120) {

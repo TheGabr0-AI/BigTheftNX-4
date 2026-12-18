@@ -1,7 +1,7 @@
 // blur-nx (2026-11-11, CPU batch 2; the user: "optimise the hell out of CPU ... in large batches"): the gathers of
-// the two resampler natives (sub_822D9040, sub_822D79A8 in blur_hand_natives_batch3b.h). Each position reads two
+// the two resampler natives (sub_822D9040, sub_821E6C00 in blur_hand_natives_batch3b.h). Each position reads two
 // consecutive table entries, lo at ea and hi at ea + 4, as lane 0 of two lvlx128. The console race of the LTO+PGO
-// build (2026-11-11) had 30 % of sub_8230EDE0's samples (1.2 % of all CPU) on those reads, done as four byte loads per
+// build (2026-11-11) had 30 % of sub_8233E048's samples (1.2 % of all CPU) on those reads, done as four byte loads per
 // word: the natives' LvlxW, whose q[o + 1u] might wrap in 32 bits for all GCC knows, so it cannot merge them.
 //
 // When ea is a multiple of 4 its offset in the 16-byte line is 0, 4, 8 or 12, so lane 0 of lvlx128 is the whole

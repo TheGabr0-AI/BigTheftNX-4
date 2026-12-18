@@ -1,6 +1,6 @@
 // blur-nx (2026-11-11, CPU batch 2): measurements the Cortex-A57 guide does not settle, for the next batches, on the
 // console at boot when blur_microbench is on (off in the released toml; a few milliseconds when on):
-// - the audio mixer's kernel (sub_822EA500's native: 1 KB, dst = s * b + a on big-endian floats, three byte swaps a
+// - the audio mixer's kernel (sub_822B10E8's native: 1 KB, dst = s * b + a on big-endian floats, three byte swaps a
 //   vector) with the 16-byte reversal it uses now (GCC: one tbl with a table register) against rev32 (the swap within
 //   each word, which a lane-wise kernel can use as well);
 // - an fpcr write (the flush-mode switch of the generated code: `msr fpcr`) against a loop without it;

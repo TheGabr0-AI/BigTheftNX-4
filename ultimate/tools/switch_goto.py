@@ -6,8 +6,8 @@ of its handlers ("threaded" dispatch: one indirect branch per handler, each with
 Today:
     switch (r11.u32) { case 0: goto loc_A; case 1: goto loc_B; ... default: __builtin_trap(); // Switch case out of range }
 GCC compiles every such switch to ONE indirect branch, which every bytecode of the game's script interpreters goes
-through (sub_82948928, sub_8294EF68, sub_82949790: 4.3 % of the running guest-thread samples of package 21b; the
-dispatch line of sub_82948928 alone holds a third of its samples). GCC never duplicates a switch, but it does
+through (sub_829B8160, sub_829BFD48, sub_829B8FC8: 4.3 % of the running guest-thread samples of package 21b; the
+dispatch line of sub_829B8160 alone holds a third of its samples). GCC never duplicates a switch, but it does
 duplicate a small computed goto into its predecessors (bb-reorder's duplicate_computed_gotos, at -O2 and up).
 
 Rewrite (cases must be 0..N-1, every one a plain goto; anything else is left alone):

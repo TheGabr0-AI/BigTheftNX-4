@@ -1,13 +1,13 @@
 """gen_biquad_native.py: writes ultimate/app/src/cpu/hot/gta4_biquad_native.inc, the hand-written native of GTA IV's
-filter sub_828C2D28 (Theft4-NX U18 MAX-B, 2026-11-18; docs/switch-port/20 section 2.28).
+filter sub_829321A0 (Theft4-NX U18 MAX-B, 2026-11-18; docs/switch-port/20 section 2.28).
 
-    python tools/ultimate/gen_biquad_native.py [--copy ultimate/app/generated/hot/n_828C2D28.h] [--out <inc>]
+    python tools/ultimate/gen_biquad_native.py [--copy ultimate/app/generated/hot/n_829321A0.h] [--out <inc>]
 
-What sub_828C2D28 is (its PowerPC, app/generated/renut_recomp.*.cpp): two optional filters of the audio mixer thread,
+What sub_829321A0 is (its PowerPC, app/generated/renut_recomp.*.cpp): two optional filters of the audio mixer thread,
 each a cascade of two identical biquads (transposed direct form II: five coefficients b0 b1 b2 a1 a2 and two states per
 biquad), over a channel's 256 samples in place: 32 passes of 8 samples. Filter A (flag r30) keeps its coefficients at
 144-160(r1) and its four states at 164-176(r1); filter B (flag r27) at 96-112(r1) and 116-128(r1). The coefficients are
-copied to the stack before the loop (sub_829A0E58) and recomputed when the voice's parameters change (sub_828C2C18).
+copied to the stack before the loop (sub_82A11940) and recomputed when the voice's parameters change (sub_82932090).
 Console profile U18 MAX-A (street): 16.3 % of a core, the mixer thread's second function after the router.
 
 Where its time goes: every coefficient and state is a guest stack slot. Each sample of each biquad pair loads 9 of them
@@ -15,7 +15,7 @@ Where its time goes: every coefficient and state is a guest stack slot. Each sam
 memory operations around 14 floating-point ones a sample a filter.
 
 What the native does: the copy's own statements (read from the processed copy by this script, so everything outside the
-loop is the copy by construction), with the loop (loc_828C2EDC .. its back edge) run a second time, in front of the
+loop is the copy by construction), with the loop (loc_82932354 .. its back edge) run a second time, in front of the
 original, with each stack slot of 96-176(r1) a local float: the SAME statements in the SAME order (REX_FMADDS_KNOWN,
 REX_FMULS, REX_FADDS, the same conversions to and from single), only the slot's guest load replaced by the local and its
 guest store by an assignment of the same bits. The slots the original's loop stores (the states of a filter whose flag
@@ -31,7 +31,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-COPY = os.path.join(ROOT, 'ultimate', 'app', 'generated', 'hot', 'n_828C2D28.h')
+COPY = os.path.join(ROOT, 'ultimate', 'app', 'generated', 'hot', 'n_829321A0.h')
 OUT = os.path.join(ROOT, 'ultimate', 'app', 'src', 'cpu', 'hot', 'gta4_biquad_native.inc')
 SLOTS = list(range(96, 180, 4))   # 96..176
 STATES_A, STATES_B = (164, 168, 172, 176), (116, 120, 124, 128)
@@ -52,7 +52,7 @@ def main():
     ap.add_argument('--out', default=OUT)
     a = ap.parse_args()
     text = open(a.copy, encoding='utf-8').read()
-    body = body_of(text, 'sub_828C2D28')
+    body = body_of(text, 'sub_829321A0')
     lines = body.split('\n')
 
     def find(pattern, start=0):
@@ -62,9 +62,9 @@ def main():
         sys.exit('gen_biquad_native: %r not found' % pattern)
 
     e0 = find(r'^loc_F0000001:')
-    e1 = find(r'^\tgoto loc_828C2EF0;$', e0)          # the end of the loop's only entry block
-    r0 = find(r'^loc_828C2EDC:', e1)
-    r1 = find(r'^\tif \(!cr6\.eq\) goto loc_828C2EDC;$', r0)  # the back edge
+    e1 = find(r'^\tgoto loc_82932368;$', e0)          # the end of the loop's only entry block
+    r0 = find(r'^loc_82932354:', e1)
+    r1 = find(r'^\tif \(!cr6\.eq\) goto loc_82932354;$', r0)  # the back edge
     if find(r'goto loc_F0000001;') > e0:
         sys.exit('gen_biquad_native: the loop entry is not where the script expects it')
     region = lines[r0:r1 + 1]
@@ -90,7 +90,7 @@ def main():
     fast = []
     loads = stores = 0
     for ln in region:
-        ln2 = re.sub(r'\bloc_828C', 'nb_loc_828C', ln)
+        ln2 = re.sub(r'\bloc_8293', 'nb_loc_8293', ln)  # C6-TU8: the labels of sub_829321A0 (EU loc_828C...)
         def ld(m):
             nonlocal loads
             k = int(m.group(1))
@@ -106,6 +106,14 @@ def main():
                 sys.exit('gen_biquad_native: a store to %d(r1) in the loop' % k)
             stores += 1
             ln2 = '\tnb_s%d = temp.f32;' % k
+        # C7T: tools/single_stores.py merges "temp.f32 = float(x);" and that store into one (temp is not read after it).
+        m = re.match(r'^\tBANJO_HOT_STORE_D_F32BE\(ll_r1\.u32, (-?\d+), (.+)\);$', ln2)
+        if m:
+            k = int(m.group(1))
+            if k not in STATES_A + STATES_B:
+                sys.exit('gen_biquad_native: a store to %d(r1) in the loop' % k)
+            stores += 1
+            ln2 = '\tnb_s%d = float(%s);' % (k, m.group(2))
         if re.search(r'\bll_r1\b', ln2):
             sys.exit('gen_biquad_native: another use of r1 in the loop: %s' % ln.strip())
         fast.append('\t' + ln2 if not ln2.startswith('nb_loc_') else ln2)
@@ -125,11 +133,11 @@ def main():
         # banjo_hot_count only (a no-op in the real and the guard's forms): the fast path's calls, by which filters
         # are on (1 = A, 2 = B, 3 = both), so a PC run shows that the block runs and not the original loop.
         '\t\ts.Hand(::banjo::hand::kRageBiquad, (r30.u32 != 0 ? 1u : 0u) + (r27.u32 != 0 ? 2u : 0u));',
-        '\t\tgoto nb_loc_828C2EF0;'] + fast + back + ['\t\tgoto nb_biquad_done;', '\t}'])
+        '\t\tgoto nb_loc_82932368;'] + fast + back + ['\t\tgoto nb_biquad_done;', '\t}'])  # C6-TU8: EU nb_loc_828C2EF0 (a double remap had made it 829A1B98)
     out = lines[:e1] + block + lines[e1:r1 + 1] + ['nb_biquad_done:;'] + lines[r1 + 1:]
     native = '\n'.join(out)
     native = re.sub(r'\breturn;', 'return true;', native)
-    for callee in ('82168520', '829A0E58', '828C2C18'):
+    for callee in ('8218FB98', '82A11940', '82932090'):
         if 'f_sub_%s(ctx, base, s)' % callee not in native:
             sys.exit('gen_biquad_native: the call of sub_%s is not where the script expects it' % callee)
         native = native.replace('f_sub_%s(ctx, base, s)' % callee, 'C::sub_%s(ctx, base, s)' % callee)
@@ -137,7 +145,7 @@ def main():
         sys.exit('gen_biquad_native: another callee copy in the body: %s' % re.search(r'\bf_sub_\w+', native).group(0))
     srcname = os.path.relpath(a.copy, ROOT).replace(os.sep, '/')
     head = ('// GENERATED by tools/ultimate/gen_biquad_native.py from %s (Theft4-NX U18 MAX-B, 2026-11-18): the\n'
-            '// hand-written native of GTA IV\'s filter sub_828C2D28 (hand.txt; key gta4_hand_biquad): the copy\'s statements\n'
+            '// hand-written native of GTA IV\'s filter sub_829321A0 (hand.txt; key gta4_hand_biquad): the copy\'s statements\n'
             '// with its loop run a second time, in front, with the stack slots 96-176(r1) in locals; see the script\'s\n'
             '// docstring. Included by banjo_hand_natives.h inside namespace banjo::hand. Do not edit: run the script again\n'
             '// on a new copy.\n' % srcname)

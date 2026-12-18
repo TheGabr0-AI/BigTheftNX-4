@@ -61,7 +61,7 @@ T4_CORE_KEY(log_writer, "The log writer thread");
 // U33 (docs/switch-port/22 section 18): the mixer as a live layout key, so a benchmark plan compares its placements in
 // one launch. U17-C2 (core 3 only) gave the street +53 % fps and lost audio when the mixer took ~1.06 cores; since
 // U18-U25 it takes ~0.50 (2.67 ms a 5.33 ms block). gta4_xaudio_supervisor_core3 (U17, read at start) stays as it was.
-T4_CORE_KEY(mixer, "GTA IV's XAudio supervisor thread, the mixer (entry 0x82169400, priority 0x2D, ~50 % of a core)");
+T4_CORE_KEY(mixer, "GTA IV's XAudio supervisor thread, the mixer (entry 0x821909D0, priority 0x2D, ~50 % of a core)");
 
 // U39 (doc 22 section 25): Renut's render thread, which the base pins to core 1 at 0x2C. U38's console run: the XMA
 // decoder (0x2B, ~10 % of a core) moved off cores 0-2 took 5.2 % off the frame (U38risk against U38fast), more than its
@@ -81,7 +81,7 @@ REXCVAR_DEFINE_INT32(t4_prio_render, -1, "Theft4/Threads",
                      "before the other game threads. Applied at once")
     .range(-1, 0x3B);
 // U27: the main thread joins these each frame (U26 console census: ~9.8 ms a frame waiting on the crmtScheduler join
-// sub_82729A08 for ~3.4 ms of work a worker, plus the sysTaskManager jobs). At 0x3B they are rotated every 10 ms on
+// sub_82797E98 for ~3.4 ms of work a worker, plus the sysTaskManager jobs). At 0x3B they are rotated every 10 ms on
 // cores 0-2 with every other 0x3B thread (the kernel's preemption priority there is 59), so a join waits behind RAGE
 // Audio, the streamer and each other; at 0x3A (the main thread's own) a worker runs as soon as it is woken.
 REXCVAR_DEFINE_INT32(t4_prio_task_workers, -1, "Theft4/Threads",

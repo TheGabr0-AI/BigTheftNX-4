@@ -28,8 +28,8 @@ GPU = os.path.join(ROOT, 'app', 'src', 'renut_engine', 'gpu')
 # Peggle 2's own hooks at Direct3D functions (src/me/peggle2_me_hooks.cpp, src/peggle2_frame_hooks.cpp): where Renut
 # hooks the same address, Peggle 2's hook hands over to Renut's (_SHARED).
 PEGGLE_HOOKED = {
-    '82613298', '82613480', '82617E58', '8261D378', '8261EE00', '8261FE50', '826221A0', '82622660', '826226A8',
-    '826233C8', '8262A118', '8262A358', '8262A4B0', '8262B248',
+    '82681A40', '82681C28', '8267C0D0', '82605F48', '82607900', '82608950', '8260A8F8', '8260ADD0', '8260AE18',
+    '8260BE18', '826501B8', '826503F8', '82650550', '82650BF8',
 }
 HOOK = re.compile(r'BANJO_RENUT_HOOK(_RAW)?(_SHARED)?\(sub_([0-9A-F]{8})')
 

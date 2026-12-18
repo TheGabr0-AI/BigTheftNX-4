@@ -3,7 +3,7 @@
 // the host.
 //
 // The roles come from the game's own thread creations (U20, read from the generated code and the image):
-// sysIpcCreateThread (sub_827DAF00) passes CreateThread the trampoline 0x827DADF0 and a block whose first word is the
+// sysIpcCreateThread (sub_82849A50) passes CreateThread the trampoline 0x82849940 and a block whose first word is the
 // thread's function; the names below are the strings the game passes it (r7), read from the image at those addresses.
 #pragma once
 
@@ -15,17 +15,17 @@ namespace theft4::threads {
 enum class Role : uint8_t {
   kOther = 0,     // a host thread the layout never moves
   kMain,          // "Main XThread": the game's update
-  kRender,        // [GTA] RenderThread (0x82193B80, Xenon hw 3): builds the frame's draws
-  kMixer,         // XAudio supervisor (0x82169400): the mixer, ~1 core
-  kXAudioPeon,    // XAudio's other processing threads (0x821694C8)
-  kRageAudio,     // [RAGE Audio] - Engine Thread (0x828935C0, hw 5): ~27 % of a core in the street
+  kRender,        // [GTA] RenderThread (0x821B6F18, Xenon hw 3): builds the frame's draws
+  kMixer,         // XAudio supervisor (0x821909D0): the mixer, ~1 core
+  kXAudioPeon,    // XAudio's other processing threads (0x82190A98)
+  kRageAudio,     // [RAGE Audio] - Engine Thread (0x82902728, hw 5): ~27 % of a core in the street
   kAudioUpdate,   // GTA Audio Update (0x8221D838, hw 5)
-  kStreamer,      // [RAGE] pgStreamer::Worker (0x827DE808): reads and LZX-decompresses resources, ~12 %
-  kDiskCache,     // [RAGE] DiskCache (0x827DB8B0, hw 2)
-  kTaskWorker,    // sysTaskManager workers (0x827EE518): the jobs the main thread waits for, 3 x ~11 %
-  kAnimWorker,    // [RAGE] crmtScheduler[%d] (0x8272A710): animation workers
-  kPathServer,    // PathServerThread (0x822A0720)
-  kParticles,     // RMPTFX Update (0x821966D0, hw 1)
+  kStreamer,      // [RAGE] pgStreamer::Worker (0x8284C5E8): reads and LZX-decompresses resources, ~12 %
+  kDiskCache,     // [RAGE] DiskCache (0x8284DA50, hw 2)
+  kTaskWorker,    // sysTaskManager workers (0x8285D368): the jobs the main thread waits for, 3 x ~11 %
+  kAnimWorker,    // [RAGE] crmtScheduler[%d] (0x82798BA0): animation workers
+  kPathServer,    // PathServerThread (0x823A05E8)
+  kParticles,     // RMPTFX Update (0x821BA088, hw 1)
   kGuestMisc,     // every other guest thread (net, telemetry, content enumeration, probes, XAPI threads)
   kHostRender,    // Renut's render thread (pinned to core 1 by the base: never moved here)
   kHostXma,       // the SDK's XMA Decoder
@@ -62,9 +62,9 @@ inline const char* RoleLabel(Role r) {
   }
 }
 
-constexpr uint32_t kRageTrampoline = 0x827DADF0;  // sysIpcCreateThread's CreateThread entry
-constexpr uint32_t kXAudioSupervisor = 0x82169400;
-constexpr uint32_t kXAudioPeon = 0x821694C8;
+constexpr uint32_t kRageTrampoline = 0x82849940;  // sysIpcCreateThread's CreateThread entry
+constexpr uint32_t kXAudioSupervisor = 0x821909D0;
+constexpr uint32_t kXAudioPeon = 0x82190A98;
 
 // A guest thread's role: its entry, the RAGE function (the first word of the trampoline's block; 0 for any other
 // entry) and its XThread name so far.
@@ -74,15 +74,15 @@ inline Role GuestRole(uint32_t entry, uint32_t rage_func, const char* xthread_na
   if (entry == kXAudioPeon) return Role::kXAudioPeon;
   if (entry == kRageTrampoline) {
     switch (rage_func) {
-      case 0x82193B80: return Role::kRender;
-      case 0x828935C0: return Role::kRageAudio;
-      case 0x8221D838: return Role::kAudioUpdate;
-      case 0x827DE808: return Role::kStreamer;
-      case 0x827DB8B0: return Role::kDiskCache;
-      case 0x827EE518: return Role::kTaskWorker;
-      case 0x8272A710: return Role::kAnimWorker;
-      case 0x822A0720: return Role::kPathServer;
-      case 0x821966D0: return Role::kParticles;
+      case 0x821B6F18: return Role::kRender;
+      case 0x82902728: return Role::kRageAudio;
+      case 0x82299490: return Role::kAudioUpdate;  // C6-TU8: EU 8221D838 (the "GTA Audio Update" thread, created at 822998E0)
+      case 0x8284C5E8: return Role::kStreamer;
+      case 0x8284DA50: return Role::kDiskCache;
+      case 0x8285D368: return Role::kTaskWorker;
+      case 0x82798BA0: return Role::kAnimWorker;
+      case 0x823A05E8: return Role::kPathServer;
+      case 0x821BA088: return Role::kParticles;
       default: break;
     }
   }

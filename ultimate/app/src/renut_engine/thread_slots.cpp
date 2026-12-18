@@ -5,7 +5,7 @@
  * @brief   N&B's thread slots, given back when their threads have exited.
  *
  * N&B keeps a table of the threads it has seen (sub_8220F350; filled in by
- * sub_823ADCB8): 27 entries of {handle, thread ID, slot} at 0x82E0BAD0, the
+ * sub_82396188): 27 entries of {handle, thread ID, slot} at 0x82E0BAD0, the
  * first 6 its own threads', the other 21 given to any other thread the first
  * time it asks for its slot. Its allocator picks the thread's heap by that slot
  * (meInternalAlloc_82332A08: dword_82E0AE70[slot]). Nothing gives an entry

@@ -9,10 +9,10 @@
 // Where. The script natives that set them, found in this executable by the shape the other port documents for its own
 // (one argument stored to both vehicle globals, then each alone, 0x20 and 0x18 bytes apart; the pedestrian setter and
 // the scenario current/next setter 0x10 apart), and the population code reading them:
-//   sub_8255E240 / sub_8255E260 / sub_8255E278: random cars 0x82A2FC30, parked cars 0x82A2FC34 (read by
-//   sub_8232BAA8, sub_8232BCC8, sub_8232DED8 / sub_821CC588; reset at start by sub_8232A278);
-//   sub_8238AC90: ambient peds 0x82A30E74 (read by sub_821CD2C8); sub_8238ACA0: scenario peds current 0x82A30E78 and
-//   next 0x82A30E7C (read by sub_8238B278); all three reset by sub_8238C9B8.
+//   sub_82598EB0 / sub_82598ED0 / sub_82598EE8: random cars 0x82A2FC30, parked cars 0x82A2FC34 (read by
+//   sub_823A6AD0, sub_823A6CF0, sub_823A8F70 / sub_822A3AA0; reset at start by sub_823A5330);
+//   sub_8238AC90: ambient peds 0x82A30E74 (read by sub_822A48B8); sub_8238ACA0: scenario peds current 0x82A30E78 and
+//   next 0x82A30E7C (read by sub_823F2E70); all three reset by sub_8238C9B8.
 // The setters are inlined into other functions too, so the values are taken where they land: once a frame, a value
 // that is not the one written here last is the game's new request, and the global becomes request x key. 1.0 writes the
 // request back unchanged. Before the first write the setters' instruction words are checked in guest memory; another
@@ -56,8 +56,8 @@ struct Channel {
   uint32_t written = 0;  // the bits stored here last
   bool seen = false;
 };
-Channel g_channels[] = {{0x82A2FC30, kTraffic}, {0x82A2FC34, kParked}, {0x82A30E74, kPeds},
-                        {0x82A30E78, kScenario}, {0x82A30E7C, kScenario}};
+Channel g_channels[] = {{0x82AA1888, kTraffic}, {0x82AA188C, kParked}, {0x82AA2940, kPeds},  // C6-TU8 (EU 82A2FC30.., maps/find_data.py)
+                        {0x82AA2944, kScenario}, {0x82AA2948, kScenario}};
 
 double ScaleOf(Which w) {
   switch (w) {
@@ -73,16 +73,16 @@ struct Word {
   uint32_t address, value;
 };
 constexpr Word kExpected[] = {
-    {0x8255E260, 0x81430008},  // lwz r10,8(r3)
-    {0x8255E264, 0x3D6082A3},  // lis r11,-32093
-    {0x8255E268, 0xC00A0000},  // lfs f0,0(r10)
-    {0x8255E26C, 0xD00BFC30},  // stfs f0,-976(r11)
-    {0x8255E27C, 0x3D6082A3},  // lis r11,-32093  (sub_8255E278)
-    {0x8255E284, 0xD00BFC34},  // stfs f0,-972(r11)
-    {0x8238AC90, 0x3D6082A3},  // lis r11,-32093
-    {0x8238AC94, 0xD02B0E74},  // stfs f1,3700(r11)
-    {0x8238ACA4, 0xD02B0E78},  // stfs f1,3704(r11)
-    {0x8238ACAC, 0xD04B0E7C},  // stfs f2,3708(r11)
+    {0x82598ED0, 0x81430008},  // lwz r10,8(r3)
+    {0x82598ED4, 0x3D6082AA},  // lis r11,-32093
+    {0x82598ED8, 0xC00A0000},  // lfs f0,0(r10)
+    {0x82598EDC, 0xD00B1888},  // stfs f0,-976(r11)
+    {0x82598EEC, 0x3D6082AA},  // lis r11,-32093  (sub_82598EE8)
+    {0x82598EF4, 0xD00B188C},  // stfs f0,-972(r11)
+    {0x823F2AB0, 0x3D6082AA},  // lis r11,-32086 (C6-TU8: EU 8238AC90, found by its words)
+    {0x823F2AB4, 0xD02B2940},  // stfs f1,10560(r11)
+    {0x823F2AC4, 0xD02B2944},  // stfs f1,10564(r11)
+    {0x823F2ACC, 0xD04B2948},  // stfs f2,10568(r11)
 };
 
 uint8_t* Guest(uint32_t address) {
@@ -105,7 +105,7 @@ bool Checked() {
       return false;
     }
   }
-  REXLOG_INFO("[population] the density setters found (sub_8255E240-E278, sub_8238AC90-ACA0): t4_density_* active");
+  REXLOG_INFO("[population] the density setters found (sub_82598EB0-E278, sub_823F2AB0-2AC0): t4_density_* active");
   state = 1;
   return true;
 }

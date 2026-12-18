@@ -15,7 +15,7 @@ code's instruction comments:
   type13   compares with 1 and 3 (the block's type: all, pixel or vertex state)
   lhzx     a halfword table load (the state table's offsets)
 A score of --min (5) or more in a function of at most --max-n (800) instructions is a candidate (Poker Smash's two are
-175 and 172; a function of thousands collects marks by chance, and its listing says so). Poker Smash: its capture sub_82239650 scores 6 and its apply sub_82239A28
+175 and 172; a function of thousands collects marks by chance, and its listing says so). Poker Smash: its capture sub_822F5848 scores 6 and its apply sub_822F5C20
 5, nothing else 5 or more; Katamari (this base's game): no candidate, its best in the Direct3D range 3 (frame timing,
 not a state block). A candidate is a lead, not a proof: read its code, then measure its share of the draw thread before
 writing a native form (Poker Smash's: 13.3 % of that thread in the copies, 37 % with their getters and setters).

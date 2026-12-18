@@ -97,6 +97,9 @@ REXCVAR_DEFINE_STRING(renut_pipeline_list, "pipeline_list.bin", "Nuts&Bolts/Grap
 
 namespace renut::gpu {
 
+// pgr4-nx (2026-12-09): see PrebuildEpochLocked (pipeline.h). On a line of its own: the render thread reads it at every
+// fast draw, and the prebuild workers write it; in e113 it shared a line with the pipeline map (g_pipelines).
+alignas(64) std::atomic<uint64_t> g_prebuild_epoch{0};
 namespace {
 
 struct CachedPipeline {
@@ -143,8 +146,8 @@ inline uint64_t PipelineMemoHash(const PipelineKey &key) {
 }
 
 inline uint32_t PipelineMemoSet(uint64_t h) { return uint32_t((h ^ (h >> 31) ^ (h >> 47)) & (kPipelineMemoSets - 1)); }
-// banjo-nx (2026-10-18): bumped each time a prebuild job is done (any thread).
-std::atomic<uint64_t> g_prebuild_epoch{0};
+// banjo-nx (2026-10-18): bumped each time a prebuild job is done (any thread). pgr4-nx (2026-12-09): renut::gpu's
+// g_prebuild_epoch (pipeline.h), out of this namespace, so PrebuildEpochLocked inlines.
 // banjo-nx (2026-10-18), render thread: specialised keys a worker is building, with the generic pipeline their draws
 // take and the g_prebuild_epoch they were last asked at. Until a job is done, a draw of such a key takes the generic
 // pipeline here instead of locking the prebuild queue and searching it again (package 33's first run: hundreds of
@@ -1654,14 +1657,106 @@ uint64_t PipelineLookupsLocked() { return g_pipeline_lookups; }
 // banjo-nx (2026-10-27, render thread night): relaxed, not acquire: read at every fast draw (an LDAR each), and a late
 // view of a new epoch only keeps a draw on the pipeline it had (the generic one) a little longer; GetPipelineLocked's own
 // lock orders the cache it reads once the epoch is seen.
-uint64_t PrebuildEpochLocked() { return g_prebuild_epoch.load(std::memory_order_relaxed); }
 
 // banjo-nx (2026-10-28, per-draw night): see render/pipeline.h.
 bool g_last_lookup_provisional = false;
 bool LastPipelineProvisionalLocked() { return g_last_lookup_provisional; }
 
+// Theft4-NX (Cycle 1, ST-A; docs/POST_BETA2_TECHNICAL_AUDIT.md §23, §20 X-2): the back-face stencil, counted only. The
+// pipeline (above) takes the stencil reference and masks from stencil_ref_mask for both faces; Xenia takes the _BF word
+// for the back faces of a two-sided stencil, and for the faces drawn when only front faces are culled. Counted here, at
+// each pipeline lookup (not each draw: the chain reuse can skip a lookup), with the key as the draw made it. Nothing is
+// changed.
+REXCVAR_DEFINE_BOOL(t4_c1_stencil_diag, false, "Theft4/C1",
+                    "Cycle 1 ST-A: pipeline lookups with the stencil on, two-sided, front faces culled only, the back-face "
+                    "reference/masks different from the front ones, and the draws that would read them (with the "
+                    "light draws' exponent bias -1 and additive blending): [c1sten] lines, every 10 s. Logs only. Read at "
+                    "start")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+namespace c1 {
+struct Stencil {
+  uint64_t lookups = 0, with_depth = 0, on = 0, two_sided = 0, cull_front_only = 0, cull_back = 0, cull_none = 0,
+           bf_differs = 0, back_ops_differ = 0, affected = 0, affected_bias = 0, affected_additive = 0,
+           bias_lookups = 0, bias_stencil = 0;
+  std::vector<uint64_t> seen;  // the affected keys logged (their summary hash), the first 48
+  std::chrono::steady_clock::time_point next{};
+};
+Stencil g_stencil;
+
+uint64_t EntryHash(const void *entry) { return entry ? static_cast<const ShaderCacheEntry *>(entry)->hash : 0; }
+
+void NoteStencil(const PipelineKey &key) {
+  Stencil &st = g_stencil;
+  ++st.lookups;
+  const u32 rt0_bias = (key.reserved >> 8) & 63u;  // 63: -1 (GTA IV's light draws, doc §19 R-1)
+  st.bias_lookups += rt0_bias == 63u;
+  if (key.depth_format != plume::RenderFormat::UNKNOWN) {
+    ++st.with_depth;
+    const u32 dc = key.depth_control;
+    if (dc & 1u) {
+      ++st.on;
+      st.bias_stencil += rt0_bias == 63u;
+      const bool two = (dc & 0x80u) != 0;
+      const bool cull_front = !key.point_sprite && (key.mode_control & 1u);
+      const bool cull_back = !key.point_sprite && (key.mode_control & 2u);
+      const bool front_only = cull_front && !cull_back;
+      st.two_sided += two;
+      st.cull_front_only += front_only;
+      st.cull_back += cull_back;
+      st.cull_none += !cull_front && !cull_back;
+      const bool bf = key.stencil_ref_mask_bf != key.stencil_ref_mask;
+      st.bf_differs += bf;
+      st.back_ops_differ += two && ((dc >> 8) & 0xFFFu) != ((dc >> 20) & 0xFFFu);
+      if (bf && (two || front_only)) {
+        ++st.affected;
+        st.affected_bias += rt0_bias == 63u;
+        const u32 b = key.blend_control[0];  // RB_BLENDCONTROL: src 0-4, op 5-7, dest 8-12; ONE = 1, ADD = 0
+        const bool additive = ((b >> 8) & 31u) == 1u && ((b >> 5) & 7u) == 0u;
+        st.affected_additive += additive;
+        const uint64_t id = XXH3_64bits(&key.depth_control, sizeof(u32) * 4) ^ EntryHash(key.vertex_shader) * 3 ^
+                            EntryHash(key.pixel_shader) * 7 ^ uint64_t(b) << 32;
+        if (st.seen.size() < 48 && std::find(st.seen.begin(), st.seen.end(), id) == st.seen.end()) {
+          st.seen.push_back(id);
+          RGPU_INFO("[c1sten] affected pipeline {}: vs {:016X} ps {:016X}, depth_control {:08X} ({}), mode {:X} ({}), "
+                    "ref/read/write front {:02X}/{:02X}/{:02X} back {:02X}/{:02X}/{:02X}, front ops {:03X} back ops "
+                    "{:03X}, blend0 {:08X}{}, RT0 bias {}, colour targets {} (format {}), depth format {}",
+                    st.seen.size(), EntryHash(key.vertex_shader), EntryHash(key.pixel_shader), dc,
+                    two ? "two-sided" : "one-sided", key.mode_control,
+                    front_only ? "front faces culled" : cull_back ? "back faces culled" : "no culling",
+                    key.stencil_ref_mask & 0xFF, (key.stencil_ref_mask >> 8) & 0xFF, (key.stencil_ref_mask >> 16) & 0xFF,
+                    key.stencil_ref_mask_bf & 0xFF, (key.stencil_ref_mask_bf >> 8) & 0xFF,
+                    (key.stencil_ref_mask_bf >> 16) & 0xFF, (dc >> 8) & 0xFFFu, (dc >> 20) & 0xFFFu, b,
+                    additive ? " (additive)" : "", rt0_bias == 63u ? -1 : int(rt0_bias), key.color_count,
+                    int(key.color_formats[0]), int(key.depth_format));
+        }
+      }
+    }
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now < st.next)
+    return;
+  const bool first = st.next == std::chrono::steady_clock::time_point{};
+  st.next = now + std::chrono::seconds(10);
+  if (first)
+    return;
+  RGPU_INFO("[c1sten] 10 s: {} pipeline lookups ({} with depth); stencil on {}: two-sided {}, front faces culled only "
+            "{}, back faces culled {}, no culling {}; back reference/masks differ {}, back ops differ {}; AFFECTED "
+            "(back word differs and is read on the console) {}, of them with RT0 bias -1 {} and additive {}; lookups "
+            "with RT0 bias -1 {} (stencil on {}); affected pipelines known {}",
+            st.lookups, st.with_depth, st.on, st.two_sided, st.cull_front_only, st.cull_back, st.cull_none,
+            st.bf_differs, st.back_ops_differ, st.affected, st.affected_bias, st.affected_additive, st.bias_lookups,
+            st.bias_stencil, st.seen.size());
+  st.lookups = st.with_depth = st.on = st.two_sided = st.cull_front_only = st.cull_back = st.cull_none =
+      st.bf_differs = st.back_ops_differ = st.affected = st.affected_bias = st.affected_additive = st.bias_lookups =
+          st.bias_stencil = 0;
+}
+}  // namespace c1
+
 plume::RenderPipeline *GetPipelineLocked(const PipelineKey &key, const PipelineInputs &inputs) {
   ++g_pipeline_lookups;  // banjo-nx (from sa2-nx, banjo_renut_chain_reuse)
+  static const bool c1_stencil = REXCVAR_GET(t4_c1_stencil_diag);  // Theft4-NX (Cycle 1, ST-A): counts only
+  if (c1_stencil) [[unlikely]]
+    c1::NoteStencil(key);
   g_last_lookup_provisional = false;
   if (g_last_pipeline && KeyEqual(g_last_key, key))
     return g_last_pipeline;  // (a built one: g_last_* name built pipelines only)

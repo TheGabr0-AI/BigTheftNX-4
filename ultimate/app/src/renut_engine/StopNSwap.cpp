@@ -16,8 +16,8 @@
 REX_EXTERN(gameFlagsSetFlag_82332728);
 
 // The players' profiles (game flags among them), one per player: what
-// sub_82212D18 returns and the game passes to gameFlagsSetFlag (e.g.
-// sceneScript2GroupsExecute). The Stop 'n' Swop scan (sub_82296968) uses
+// sub_822BE558 returns and the game passes to gameFlagsSetFlag (e.g.
+// sceneScript2GroupsExecute). The Stop 'n' Swop scan (sub_822EC4F0) uses
 // player 1's at its object + 0x7C.
 static constexpr uint32_t kPlayerProfiles = 0x82E1B280;
 
@@ -28,7 +28,7 @@ struct Unlock {
     uint32_t event;
 };
 
-// What sub_82296630 does for the content it finds, in its order: the seven
+// What sub_822EC1B8 does for the content it finds, in its order: the seven
 // crates (+ 260..266) and the seven unlocks the title update added
 // (+ 267..273).
 static constexpr Unlock kUnlocks[] = {
@@ -39,7 +39,7 @@ static constexpr Unlock kUnlocks[] = {
     {272, 130, 1266},    {273, 131, 1267},
 };
 
-// Unlocks every Stop 'n' Swop item as sub_82296630 does. The profile is read
+// Unlocks every Stop 'n' Swop item as sub_822EC1B8 does. The profile is read
 // when the command runs: the scan's object, kept before, is freed once the
 // scan ends.
 static void StopNSwap()
@@ -63,7 +63,7 @@ static void StopNSwap()
 
 REXCVAR_DEFINE_COMMAND(StopNSwap, StopNSwap, "Nuts&Bolts/Events", "Triggers StopNSwop");
 
-// config/renut_hooks.toml still attaches this at 0x822969D0; the command no
+// config/renut_hooks.toml still attaches this at 0x822EC558; the command no
 // longer needs the scan's object.
 void StopNSwap_hook(PPCRegister& r22)
 {

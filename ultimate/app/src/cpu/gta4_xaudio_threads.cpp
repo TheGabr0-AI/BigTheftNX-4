@@ -1,14 +1,14 @@
 // Theft4-NX (2026-11-14, U11, docs/switch-port/20 section 2.17): GTA IV's XAudio engine threads at the priority the
 // game asks for.
 //
-// The game's XAudio library starts its processing threads in sub_82169578: ExCreateThread with the entry 0x82169400 for
+// The game's XAudio library starts its processing threads in sub_82190B48: ExCreateThread with the entry 0x821909D0 for
 // the supervisor (it waits for the render driver callback's event, runs one pass of the voice graph and signals the
-// end; console run U10-A: 79 % of a core, 84 % of its samples in the seven DSP functions) and 0x821694C8 for the
+// end; console run U10-A: 79 % of a core, 84 % of its samples in the seven DSP functions) and 0x82190A98 for the
 // others, then KeSetBasePriorityThread(thread, 15): time critical, as the Xbox 360 runs them. The base runs every guest
 // thread at one host priority (0x3B, ignore_thread_priorities), which Horizon time-slices in 10 ms slices: the
 // supervisor, woken for each 256-sample frame, waits for a slice behind the game's other threads on three saturated
 // cores (U10-A: it waits 18-28 % of the time while 34 % of the frames are missing). The render driver callback waits
-// for it (sub_82169B00, KeWaitForMultipleObjects without a timeout), so each frame costs its mixing plus that wait.
+// for it (sub_821910D0, KeWaitForMultipleObjects without a timeout), so each frame costs its mixing plus that wait.
 //
 // With gta4_xaudio_thread_priority set (0x2D: banjo-nx's priority for XAudio's mixer threads in its four-core mode,
 // below the audio output 0x2A, the Audio Worker and XMA Decoder 0x2B, the presentation 0x2C), each of these threads
@@ -23,7 +23,7 @@
 #include <rex/ppc/context.h>
 
 REXCVAR_DEFINE_INT32(gta4_xaudio_thread_priority, -1, "Theft4/CPU",
-                     "GTA IV's XAudio engine threads (entries 0x82169400 and 0x821694C8, which the game asks to run at "
+                     "GTA IV's XAudio engine threads (entries 0x821909D0 and 0x82190A98, which the game asks to run at "
                      "time-critical priority) at this host priority when they start (Switch: 0x2D runs them above the "
                      "game threads' time-sliced 0x3B, below the audio output and the Audio Worker); -1: the base's "
                      "single guest priority, as before")
@@ -39,13 +39,13 @@ REXCVAR_DEFINE_INT32(gta4_xaudio_thread_priority, -1, "Theft4/CPU",
 // system); 2: core 3 only (it can wait behind the system's threads there); 0: as before. A change of placement only:
 // the guest code and the audio it mixes are the same.
 REXCVAR_DEFINE_INT32(gta4_xaudio_supervisor_core3, 0, "Theft4/CPU",
-                     "GTA IV's XAudio supervisor thread (entry 0x82169400, the mixer: ~1 core) on core 3 when the "
+                     "GTA IV's XAudio supervisor thread (entry 0x821909D0, the mixer: ~1 core) on core 3 when the "
                      "process has it (Switch): 1 = prefers core 3, may run on the others; 2 = core 3 only; 0 = as before")
     .range(0, 2)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
-REX_EXTERN(__imp__sub_82169400);
-REX_EXTERN(__imp__sub_821694C8);
+REX_EXTERN(__imp__sub_821909D0);
+REX_EXTERN(__imp__sub_82190A98);
 
 #if REX_PLATFORM_SWITCH
 #include <switch.h>
@@ -96,13 +96,13 @@ void RaiseXAudioThread(const char* which) {
 }
 }  // namespace
 
-REX_HOOK_RAW(sub_82169400) {
+REX_HOOK_RAW(sub_821909D0) {
   RaiseXAudioThread("supervisor");
   MoveSupervisorToCore3();  // theft4-nx (U17)
-  __imp__sub_82169400(ctx, base);
+  __imp__sub_821909D0(ctx, base);
 }
 
-REX_HOOK_RAW(sub_821694C8) {
+REX_HOOK_RAW(sub_82190A98) {
   RaiseXAudioThread("peon");
-  __imp__sub_821694C8(ctx, base);
+  __imp__sub_82190A98(ctx, base);
 }

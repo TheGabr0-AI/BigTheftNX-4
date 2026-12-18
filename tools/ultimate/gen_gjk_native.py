@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Theft4-NX (U47, docs/switch-port/25, GJ1): the GJK support loop four vertices a step, in the generated copies.
 
-RAGE's GJK support function sub_8290CEA8 (its own copy app/generated/hot/n_8290CEA8.h, and inlined in the GJK's copy
-n_8294E390.h) scans the n vertices of a polyhedron one a step (loc_8290CF78). This pass inserts, in front of that loop
-in each running form (the template f_sub_8290CEA8<S>; the guard's o_ forms stay the copy's), a call of
+RAGE's GJK support function sub_8296C540 (its own copy app/generated/hot/n_8296C540.h, and inlined in the GJK's copy
+n_829BF170.h) scans the n vertices of a polyhedron one a step (loc_8296C610). This pass inserts, in front of that loop
+in each running form (the template f_sub_8296C540<S>; the guard's o_ forms stay the copy's), a call of
 theft4::gjk::SupportScan (app/src/cpu/hot/gta4_gjk_native.h) for the first vertices four at a time (exact: the same
 floats, the same choice), then the loop goes on from the vertex it reached, so it always runs the last one and ends with
 every register as before. Key t4_gjk_native (live).
@@ -17,19 +17,19 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 HOT = os.path.join(ROOT, 'ultimate', 'app', 'generated', 'hot')
-FILES = ['n_8290CEA8.h', 'n_8294E390.h']
+FILES = ['n_8296C540.h', 'n_829BF170.h']
 MARK = '// theft4-nx U47 GJ1 (tools/ultimate/gen_gjk_native.py)'
 
 # The lines in front of the loop, as the generator writes them (register spellings captured).
 PRE = re.compile(
-    r'\tif \(!cr6\.gt\) goto loc_8290CFE8;\n'
+    r'\tif \(!cr6\.gt\) goto loc_8296C680;\n'
     r'\ts\.Hit\(\d+\);\n'
     r'\t(?P<r11>\w+)\.u64 = REX_LOAD_D_U32\((?P<r4>\w+)\.u32, 176\);\n'
     r'\tea = \((?P=r4)\.u32 \+ \w+\.u32\) & ~0xF;\n'
     r'\tsimde_mm_store_si128\(\(simde__m128i\*\)(?P<v12>\w+)\.u8, REX_BSWAP128\([^\n]*\n'
     r'\tea = \((?P=r4)\.u32 \+ \w+\.u32\) & ~0xF;\n'
     r'\tsimde_mm_store_si128\(\(simde__m128i\*\)(?P<v11>\w+)\.u8, REX_BSWAP128\([^\n]*\n'
-    r'loc_8290CF78:\n')
+    r'loc_8296C610:\n')
 
 
 def body_checks(body):
@@ -40,7 +40,7 @@ def body_checks(body):
         'v6': r'simde_mm_or_si128\(simde_mm_load_si128\(\(simde__m128i\*\)\w+\.u8\), simde_mm_load_si128\(\(simde__m128i\*\)(\w+)\.u8\)\)\);\n\tsimde_mm_store_ps\(\w+\.f32, simde_mm_cmpgt_ps',
         'r25': r'\t(\w+)\.u64 = (\w+)\.u64;\n',
         'r3': r'ea = \((\w+)\.u32\) & ~0xF;\n\tif \(s\.Note\(\(u32\)\(ea\), 16\)\)',
-        'r8r7': r'\t(\w+)\.s64 = \1\.s64 \+ 1;\n\t(\w+)\.s64 = \2\.s64 \+ 6;\n\tcr6\.compare<int32_t>\(\1\.s32, (\w+)\.s32, xer\);\n\tif \(cr6\.lt\) goto loc_8290CF78;',
+        'r8r7': r'\t(\w+)\.s64 = \1\.s64 \+ 1;\n\t(\w+)\.s64 = \2\.s64 \+ 6;\n\tcr6\.compare<int32_t>\(\1\.s32, (\w+)\.s32, xer\);\n\tif \(cr6\.lt\) goto loc_8296C610;',
     }
     got = {}
     for k, pat in need.items():
@@ -87,18 +87,18 @@ def patch(path):
         return 0
     out, pos, n = [], 0, 0
     for m in PRE.finditer(text):
-        # Only in the running form: the nearest function header above must be the template f_sub_8290CEA8.
-        head = text.rfind('f_sub_8290CEA8(', 0, m.start())
-        ohead = text.rfind('o_sub_8290CEA8(', 0, m.start())
+        # Only in the running form: the nearest function header above must be the template f_sub_8296C540.
+        head = text.rfind('f_sub_8296C540(', 0, m.start())
+        ohead = text.rfind('o_sub_8296C540(', 0, m.start())
         if head < 0 or ohead > head:
             continue
-        loop_end = text.find('loc_8290CFE8:', m.end())
+        loop_end = text.find('loc_8296C680:', m.end())
         names, missing = body_checks(text[m.end():loop_end])
         if names is None:
             print(f'{os.path.basename(path)}: the loop at {m.start()} is not the expected one ({missing})')
             return 1
         names.update(r11=m.group('r11'), v11=m.group('v11'), v12=m.group('v12'), mark=MARK)
-        insert_at = m.end() - len('loc_8290CF78:\n')
+        insert_at = m.end() - len('loc_8296C610:\n')
         out.append(text[pos:insert_at])
         out.append(BLOCK.format(**names))
         pos = insert_at

@@ -2,7 +2,7 @@
 """katamari-nx (2026-10-30): the `bl` / `b` instructions of an image dump that reach the given addresses (reads the
 image only, so it is safe during a build that rewrites app/generated).
 
-  python tools/ppc_callers.py 0x824E18D0 [0x...] [--image out/renut_image.bin] [--code 82210000:82A05350]
+  python tools/ppc_callers.py 0x82513E50 [0x...] [--image out/renut_image.bin] [--code 82210000:82A77950]
 """
 import argparse
 import os
@@ -16,7 +16,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('targets', nargs='+')
     ap.add_argument('--image', default=os.path.join(ROOT, 'out', 'renut_image.bin'))
-    ap.add_argument('--code', default='82210000:82A05350')
+    ap.add_argument('--code', default='82210000:82A77950')
     a = ap.parse_args()
     img = open(a.image, 'rb').read()
     lo, hi = (int(x, 16) for x in a.code.split(':'))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pgr3-nx scratch: for target functions, the paths from code outside [lo, hi) through unhooked functions inside it.
 
-  python -I out/reach.py app/generated out/bound_hooks.txt 823C0000 823E4000 823DF550 823E0050 ...
+  python -I out/reach.py app/generated out/bound_hooks.txt 823CCB58 8244C578 823779C8 823784D0 ...
 Prints, per target, the entry points (inside, called from outside) that reach it, with one outside caller each.
 """
 import glob

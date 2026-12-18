@@ -154,6 +154,12 @@ def main():
     # first, so every analysis sees the text it was written for. On a fresh codegen these find nothing.
     # blur-nx (2026-11-11, CPU batch 1): the DC ZVA pairs come out before the cards (store_cards.py finds a dcbz by its
     # memset, and tools/localize_native.py knows the memset's store, not REX_DCBZ128).
+    # C7T (upstream game-code ideas 86, 88, 146, 181-185, 207): the late steps taken from upstream, out first, latest first.
+    run(tool('interlocked.py'), '--gen', gen, '--restore')
+    run(tool('byte_loops.py'), '--gen', gen, '--restore')
+    run(tool('single_stores.py'), '--gen', gen, '--restore')
+    run(tool('double_stores.py'), '--gen', gen, '--restore')
+    run(tool('dot_merge.py'), '--gen', gen, '--restore')
     run(tool('vec_dcbz_zva.py'), '--gen', gen, '--restore')
     # banjo-nx (2026-10-19): the store cards were the last step: out first.
     run(tool('store_cards.py'), '--gen', gen, '--restore')
@@ -180,6 +186,7 @@ def main():
     # copies know only that); tools/ssasr_loose_barriers.py marks them again at the end.
     run(tool('ssasr_loose_barriers.py'), '--gen', gen, '--restore')
     run(tool('ssasr_stale_census.py'), '--gen', gen, '--restore')  # batch 4: its _R exit restores back too
+    run(tool('prefetch_ahead.py'), '--gen', gen, '--restore')  # C7T (port 756): the predictor's statements, before the copies are made
     run(tool('loop_barriers.py'), gen)
     run(tool('pch_cold_traps.py'), pch)
     # Undo and redo in one pass: a function hooked since the last run (a new native) must be called through its hook
@@ -284,6 +291,10 @@ def main():
         # sasrt-nx (2026-11-12, its calling-convention stages 1-1d; port 121): whole-program liveness with the vector
         # registers, right before the copies are made from this same text (localize_native.py checks the stamp):
         # what a real call need not hand over, the vector LiveOut, the scratch vectors dead after an indirect call.
+        # C7T (Ultimate Base port 756, the memory predictor): the lines a guest pointer's target is about to miss, asked for
+        # at the pointer's load (app/src/cpu/hot/prefetch_ahead.txt, GTA IV's own, from its cache-miss census; no file: nothing).
+        # Here, so that the liveness below and the copies see the statements.
+        run(tool('prefetch_ahead.py'), '--gen', gen)
         run(tool('reg_liveness.py'), '--gen', gen, '--image', IMAGE)
         # The localized native copies (app/generated/hot, from sa2-nx): made from the text as it stands after every
         # step above, so each copy matches the function the build compiles. The list is app/src/cpu/hot/localized.txt;
@@ -299,9 +310,9 @@ def main():
     # cross-jumping off for these functions only). Switch back: REX_SWITCH_THREAD_OFF / REX_SWITCH_GOTO_OFF.
     init_cpp = gen_file(gen, 'init.cpp')
     init_text = open(init_cpp, encoding='utf-8', errors='ignore').read() if os.path.isfile(init_cpp) else ''
-    if 'sub_8299D480' in init_text:
+    if 'sub_82A0DF00' in init_text:
         run(tool('switch_goto.py'), '--gen', gen, '--thread', '--only',
-            'sub_8299D480,sub_829A75E8,sub_8299E2E8,sub_82C3D4E8,sub_829AA068')
+            'sub_82A0DF00,sub_82A182F8,sub_82A0ED68,sub_82C3D4E8,sub_82A1ADD0')
     # cpu_aggressive D: proven link-register write-backs (the value ctx.lr already holds) compile to nothing on the
     # Switch; REX_LR_WRITE_SAME_CHECK (PC verify) tests every one. Before r1_local.py (its patterns name ctx.r1).
     proofs = os.path.join(ROOT, 'out', 'cpu_aggressive_proofs')
@@ -340,6 +351,9 @@ def main():
     # bodies stay the guard's reference), two or four broadcast dot products merged by vmrghw / vmrglw as one
     # pairwise-add tree (sdk/include/rex/ppc/vec_batch2.h).
     run(tool('vec_dp_merge.py'), '--gen', gen)
+    # C7T (upstream game-code ideas 146, 149): the dot products merged whatever register holds them (rex/ppc/vec_batch2.h,
+    # vec_matrix.h): the same products and pairwise adds.
+    run(tool('dot_merge.py'), '--gen', gen)
     # blur-nx (2026-11-11, CPU batch 2, docs/vector-ideas-2.md VX-29 / VX-02): in the copies' f_ bodies, vupkd3d128 of a
     # zero register as 1.0 and vcuxwfp128 / vcsxwfp128 of a known splat as their constants.
     run(tool('vec_const_fold.py'), '--gen', gen)
@@ -368,9 +382,19 @@ def main():
     # REX_SSASR_LOOSE_BARRIERS), on the final text of the generated files and the copies.
     run(tool('ssasr_loose_barriers.py'), '--gen', gen)
     run(tool('ssasr_stale_census.py'), '--gen', gen)
+    run(tool('miss_census.py'), '--gen', gen)  # C7T (port 756): last, it redefines the access macros (census builds only)
+    # C7T (upstream game-code ideas 86, 88): a stfd / a plain conversion's stfs stored from the vector unit (rev64 / rev32
+    # on the float register; only the bits move). CMake REX_DOUBLE_STORES_INTEGER / REX_SINGLE_STORES_INTEGER: the old form.
+    run(tool('double_stores.py'), '--gen', gen)
+    run(tool('single_stores.py'), '--gen', gen)
     # Port 469 (upstream ReXGlue SDK v0.12): a guest call in tail position as a guaranteed tail call; last of all, on the
     # final text, so no step above sees the new form (BANJO_GEN_TAIL_CALLS=0: none).
     run(tool('tail_calls.py'), '--gen', gen)
+    # C7T (upstream game-code ideas 181-185, 207): the inlined strcmp/strlen/memcmp/copy loops skip eight bytes at a time up to
+    # their last turn (rex/ppc/byte_loops.h, never across a 4 KB page), and the lwarx/stwcx. add and exchange loops as one
+    # pair of exclusives (rex/ppc/interlocked.h; CMake REX_INTERLOCKED_OFF: the old loops).
+    run(tool('byte_loops.py'), '--gen', gen)
+    run(tool('interlocked.py'), '--gen', gen)
     config = open(os.path.join(APP, 'renut_config.toml'), encoding='utf-8').read()
     extras = [name for key, name in (('non_volatile_as_local', 'non-volatile locals'), ('non_argument_as_local', 'non-argument locals'),
                                      ('fp_mode_lookahead', 'fp mode lookahead'), ('div_inline', 'CPU rounds 1-3'))

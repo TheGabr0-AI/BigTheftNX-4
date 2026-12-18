@@ -370,7 +370,7 @@ def main():
     # sasrt-nx (2026-11-12 18:40): a promoted call with several targets (`if (REX_PROMOTED_IS(..a..)) { sub_a(...) }
     # else if (REX_PROMOTED_IS(..b..)) { sub_b(...) } ...`) calls each of them: all are call sites. The parser keeps
     # only the first (node.call); the others go to node.extra. Without them a later target's LiveOut lacked this
-    # caller's after-set (guard: r8 of sub_826A1D38 through its second target 823FE090).
+    # caller's after-set (guard: r8 of sub_826F8BA0 through its second target 824186A0).
     n_extra = 0
     for addr, (_, lines) in bodies.items():
         nodes = parsed[addr]

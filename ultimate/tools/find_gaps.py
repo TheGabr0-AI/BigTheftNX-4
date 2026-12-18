@@ -26,7 +26,7 @@ breaking the game at run time.
 Usage:
     python3 tools/find_gaps.py
     python3 tools/find_gaps.py --min 8
-    python3 tools/find_gaps.py --check 0x8215FEA8 0x826BE258
+    python3 tools/find_gaps.py --check 0x82183860 0x827078C0
 
 Output: a text report (default out/gaps/report.txt) and a TOML block of candidate declarations (default
 out/gaps/candidates.toml) in the format of app/overrides.toml. Do not include the TOML as it is.
@@ -76,8 +76,8 @@ def measure_functions(gen_dir):
     '\t// <asm>' line, and every block that does not follow the one before it starts at a label 'loc_XXXXXXXX:'; so
     each instruction's address is known, and a function reaches its furthest one. Counting alone ("start + 4 * count")
     stops short of the real end when a function holds data between its instructions (a switch's jump table) or its
-    blocks are not in address order, and then its own tail looked like a gap (fnxf_xiii: sub_822C3300, 67
-    instructions, its last block at 0x822C344C)."""
+    blocks are not in address order, and then its own tail looked like a gap (fnxf_xiii: sub_822BAC18, 67
+    instructions, its last block at 0x822BAD64)."""
     sizes = {}
     files = sorted(f for f in os.listdir(gen_dir) if f.endswith('.cpp'))
     for idx, name in enumerate(files, 1):
@@ -114,7 +114,7 @@ def main():
                    help="folder with the generated code (default: app/generated/default)")
     p.add_argument("--min", type=int, default=4, help="smallest gap size to list (default 4)")
     p.add_argument("--check", nargs="*", default=[],
-                   help="specific addresses to locate, e.g. 0x8215FEA8")
+                   help="specific addresses to locate, e.g. 0x82183860")
     p.add_argument("--report", default=os.path.join(ROOT, "out", "gaps", "report.txt"))
     p.add_argument("--toml", default=os.path.join(ROOT, "out", "gaps", "candidates.toml"))
     args = p.parse_args()

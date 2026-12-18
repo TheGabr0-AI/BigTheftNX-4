@@ -45,7 +45,39 @@
 #include <rex/thread/atomic.h>
 #include <rex/thread/mutex.h>
 #include <rex/kernel/guest_block_hook.h>  // ssasr-nx (the thread batch F3)
+#include <rex/system/kernel_exact_rules.h>  // port 579
 
+// Ports 579 (upstream ReXGlue SDK v0.13.0's kernel fixes, github.com/rexglue/rexglue-sdk, BSD-3-Clause; the user's "see
+// what you can port over from latest rexglue ... audit and harden"): each on, as the console does; false: as before.
+// Port 615 (f3-nx v1.0.2, YottaImoto/F3NX 5c276b60, its xboxkrnl_threading.cpp; Gamebryo reads its TLS slots all the time):
+// KeTlsGetValue as a raw export that reads the slot from the guest memory base it is given (XThread::GetTLSValueFast),
+// without the marshalling wrapper and the memory() lookup. The same value (GetTLSValue's bound and read); a call from a
+// thread with no XThread answers 0. false: the wrapped KeTlsGetValue_entry, as before.
+REXCVAR_DEFINE_BOOL(kernel_tls_get_value_fast, true, "Kernel",
+                    "KeTlsGetValue read straight from the guest memory base (the same value, less work a call; "
+                    "f3-nx). false: the marshalled export, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(kernel_rwlock_writer_wake, true, "Kernel",
+                    "Port 579 (upstream v0.13.0 a22bd97): the exclusive owner releasing a read/write lock with no reader "
+                    "waiting wakes the waiting writer (the base drove the readers' count to -1 and woke nobody: the "
+                    "writer waited forever). false: as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(kernel_wait_all_duplicates, true, "Kernel",
+                    "Port 579 (upstream 6514222): a wait for all that names one object twice (by any handle) fails with "
+                    "STATUS_INVALID_PARAMETER_MIX, and more than 64 objects with STATUS_INVALID_PARAMETER, as on the "
+                    "console. false: as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(kernel_suspend_counts_exact, true, "Kernel",
+                    "Port 579 (upstream 3dfaf6d): a thread's suspend count stops at 127 (STATUS_SUSPEND_COUNT_EXCEEDED; "
+                    "the base's 8-bit count wrapped to 0), NtSuspendThread writes the count only when it succeeds, and "
+                    "KeResumeThread returns the previous count, not a status. false: as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(kernel_release_counts_exact, true, "Kernel",
+                    "Port 579 (upstream f668146): NtReleaseSemaphore writes the previous count only when it succeeds, and "
+                    "NtCancelTimer writes its state as the one byte the caller gave (the base wrote 4 bytes, 3 of them "
+                    "past it). false: as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(thread_suspend_log, false, "Kernel",
                     "Diagnostic (culdcept-nx, 2026-11-19): log every NtResumeThread and every NtSuspendThread a thread "
                     "makes on itself ([suspend] lines: the thread, the counts, the guest caller)");
@@ -215,6 +247,16 @@ u32 NtResumeThread_entry(u32 handle, mapped_u32 suspend_count_ptr) {
 u32 KeResumeThread_entry(mapped_void thread_ptr) {
   X_STATUS result = X_STATUS_SUCCESS;
   auto thread = XObject::GetNativeObject<XThread>(REX_KERNEL_STATE(), thread_ptr);
+  // Port 579 (kernel_suspend_counts_exact): KeResumeThread returns the previous suspend count (0 for none found).
+  static const bool counts_exact = REXCVAR_GET(kernel_suspend_counts_exact);
+  if (counts_exact) {
+    uint32_t previous = 0;
+    if (thread)
+      thread->Resume(&previous);
+    else
+      REXKRNL_WARN("[KeResumeThread] ptr={:08X} NOT FOUND", thread_ptr.guest_address());
+    return previous;
+  }
   if (thread) {
     REXKRNL_TRACE("[KeResumeThread] ptr={:08X} thread={}", thread_ptr.guest_address(),
                   thread->name());
@@ -279,7 +321,9 @@ u32 NtSuspendThread_entry(u32 handle, mapped_u32 suspend_count_ptr) {
     result = X_STATUS_INVALID_HANDLE;
   }
 
-  if (suspend_count_ptr) {
+  // Port 579 (kernel_suspend_counts_exact): a refused suspend leaves the caller's count alone.
+  static const bool counts_exact = REXCVAR_GET(kernel_suspend_counts_exact);
+  if (suspend_count_ptr && (!counts_exact || XSUCCEEDED(result))) {
     *suspend_count_ptr = suspend_count;
   }
 
@@ -713,7 +757,9 @@ u32 NtReleaseSemaphore_entry(u32 sem_handle, u32 release_count, mapped_u32 previ
   } else {
     result = X_STATUS_INVALID_HANDLE;
   }
-  if (previous_count_ptr) {
+  // Port 579 (kernel_release_counts_exact): a release past the limit leaves the caller's previous count alone.
+  static const bool release_exact = REXCVAR_GET(kernel_release_counts_exact);
+  if (previous_count_ptr && (!release_exact || XSUCCEEDED(result))) {
     *previous_count_ptr = (uint32_t)previous_count;
   }
 
@@ -857,7 +903,12 @@ u32 NtCancelTimer_entry(u32 timer_handle, mapped_u32 current_state_ptr) {
     result = X_STATUS_INVALID_HANDLE;
   }
   if (current_state_ptr) {
-    *current_state_ptr = 0;
+    // Port 579 (kernel_release_counts_exact): the state is a BOOLEAN, one byte; 4 bytes wrote past it.
+    static const bool release_exact = REXCVAR_GET(kernel_release_counts_exact);
+    if (release_exact)
+      *reinterpret_cast<uint8_t *>(current_state_ptr.host_address()) = 0;
+    else
+      *current_state_ptr = 0;
   }
 
   return result;
@@ -1187,6 +1238,19 @@ uint32_t xeNtWaitForMultipleObjectsEx(uint32_t count, rex::be<uint32_t>* handles
       return X_STATUS_INVALID_PARAMETER;
     }
     objects[n] = std::move(object);
+  }
+  // Port 579 (kernel_wait_all_duplicates, upstream 6514222): the console's limits.
+  static const bool wait_exact = REXCVAR_GET(kernel_wait_all_duplicates);
+  if (wait_exact) {
+    if (count > rex::kernel_exact::kMaxWaitObjects)
+      return X_STATUS_INVALID_PARAMETER;
+    if (wait_type == 0) {  // WaitAll
+      const void *raw[rex::kernel_exact::kMaxWaitObjects];
+      for (uint32_t n = 0; n < count; n++)
+        raw[n] = objects[n].get();
+      if (rex::kernel_exact::HasDuplicatePointer(raw, count))
+        return X_STATUS_INVALID_PARAMETER_MIX;
+    }
   }
 
   auto result = XObject::WaitMultiple(count, reinterpret_cast<XObject**>(objects), wait_type,
@@ -1707,6 +1771,10 @@ void ExReleaseReadWriteLock_entry(ppc_ptr_t<X_ERWLOCK> lock_ptr) {
     return;
   }
 
+  // Port 579 (kernel_rwlock_writer_wake, upstream v0.13.0 a22bd97): the exclusive owner (no readers in) gives the lock
+  // to the waiting readers, or else to a waiting writer; the readers' count is decremented only when readers hold it.
+  // Before, the owner with no reader waiting drove the count to -1 and returned without waking the writer.
+  static const bool writer_wake = REXCVAR_GET(kernel_rwlock_writer_wake);
   if (!lock_ptr->readers_entry_count) {
     auto readers_waiting_count = lock_ptr->readers_waiting_count;
     if (readers_waiting_count) {
@@ -1716,10 +1784,14 @@ void ExReleaseReadWriteLock_entry(ppc_ptr_t<X_ERWLOCK> lock_ptr) {
       xeKeReleaseSemaphore(&lock_ptr->reader_semaphore, 1, readers_waiting_count, 0);
       return;
     }
-  }
-
-  auto readers_entry_count = --lock_ptr->readers_entry_count;
-  if (readers_entry_count) {
+    if (!writer_wake) {
+      auto readers_entry_count = --lock_ptr->readers_entry_count;  // as before
+      if (readers_entry_count) {
+        xeKeKfReleaseSpinLock(ctx, &lock_ptr->spin_lock, old_irql);
+        return;
+      }
+    }
+  } else if (--lock_ptr->readers_entry_count) {  // other readers still hold it
     xeKeKfReleaseSpinLock(ctx, &lock_ptr->spin_lock, old_irql);
     return;
   }
@@ -1840,7 +1912,19 @@ REX_EXPORT(__imp__NtYieldExecution, rex::kernel::xboxkrnl::NtYieldExecution_entr
 REX_EXPORT(__imp__KeQuerySystemTime, rex::kernel::xboxkrnl::KeQuerySystemTime_entry)
 REX_EXPORT(__imp__KeTlsAlloc, rex::kernel::xboxkrnl::KeTlsAlloc_entry)
 REX_EXPORT(__imp__KeTlsFree, rex::kernel::xboxkrnl::KeTlsFree_entry)
-REX_EXPORT(__imp__KeTlsGetValue, rex::kernel::xboxkrnl::KeTlsGetValue_entry)
+// Port 615 (kernel_tls_get_value_fast): raw, the slot read straight from the guest memory base.
+REX_HOOK_RAW(__imp__KeTlsGetValue) {
+  REX_EXPORT_CENSUS("__imp__KeTlsGetValue");
+  static const bool fast = REXCVAR_GET(kernel_tls_get_value_fast);
+  if (!fast) {
+    ctx.r3.u64 = rex::kernel::xboxkrnl::KeTlsGetValue_entry(ctx.r3.u32);
+    return;
+  }
+  const rex::system::XThread* const thread = rex::system::XThread::GetCurrentThread();
+  ctx.r3.u64 = thread ? thread->GetTLSValueFast(ctx.r3.u32, base) : 0u;
+}
+static rex::ppc::detail::PPCFuncRegistrar _ppc_reg___imp__KeTlsGetValue("__imp__KeTlsGetValue",
+                                                                         &__imp__KeTlsGetValue);
 REX_EXPORT(__imp__KeTlsSetValue, rex::kernel::xboxkrnl::KeTlsSetValue_entry)
 REX_EXPORT(__imp__KeInitializeEvent, rex::kernel::xboxkrnl::KeInitializeEvent_entry)
 REX_EXPORT(__imp__KeSetEvent, rex::kernel::xboxkrnl::KeSetEvent_entry)

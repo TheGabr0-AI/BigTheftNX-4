@@ -28,7 +28,7 @@ FUNC = re.compile(r'^DEFINE_REX_FUNC\(sub_([0-9A-F]{8})\)')
 # finds a branch to itself in each (GCC proved a loop could not end once its barrier was gone: a wait on memory another
 # thread writes, turned into a spin; a console hang). renut-ultimate: each port's own list, app/config/
 # loose_barriers_keep.txt (one sub_ address or hex address a line, # comments); none without it. ssasr-nx's ten:
-# 822CD4E8 82362A88 82364868 82386428 8238BAA8 8238BFA8 8238C4C0 8238C798 8238CBB8 823C6008.
+# 822CD4E8 8243D790 8243F530 82386428 8238BAA8 823F3E50 823F4368 823F4640 823F4A68 823C6008.
 KEEP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'app', 'config',
                          'loose_barriers_keep.txt')
 KEEP = set()

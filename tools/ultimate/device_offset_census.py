@@ -8,7 +8,7 @@ most with a "katamari-nx: <N&B> -> <Katamari>" note. For each, this tool:
   - maps it to GTA IV with the zones verified in docs/switch-port/18 section 2 (N&B's up to the flags at 10943; -8 from
     the vertex declaration 11820 to the tiling extent 13180; -16 from the KickOff word 13232 to the side buffer 16728;
     -20 in the tail from 21532; anything else: zone unknown),
-  - and looks for the GTA IV value as a displacement in the listing of GTA IV's Direct3D library (829C7000-829E4600) in
+  - and looks for the GTA IV value as a displacement in the listing of GTA IV's Direct3D library (82A384A0-82A55AA0) in
     the 0.10 generated code, naming the functions that use it.
 
     python tools/ultimate/device_offset_census.py [--ultimate ultimate] [--report out.txt] files...
@@ -54,7 +54,7 @@ def d3d_listing(gen):
             m = re.match(r'DEFINE_REX_FUNC\(sub_([0-9A-Fa-f]{8})\)', line)
             if m:
                 a = int(m.group(1), 16)
-                cur = m.group(1).upper() if 0x829C7000 <= a < 0x829E4600 else None
+                cur = m.group(1).upper() if 0x82A384A0 <= a < 0x82A55AA0 else None
                 if cur:
                     funcs[cur] = []
             elif cur and line.lstrip().startswith('// '):

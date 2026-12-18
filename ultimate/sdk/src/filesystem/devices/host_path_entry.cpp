@@ -554,10 +554,24 @@ bool HostPathEntry::SetAttributes(uint64_t attributes) {
   return true;
 }
 
+// Port 548 (fnxf_xiii-2, 2026-11-18): the timestamps of an entry made from a quick listing (ListFilesQuick), from the
+// disk; a stat that fails leaves them 0, as the quick listing gave them.
+void HostPathEntry::LoadTimes() {
+  times_pending_ = false;
+  rex::filesystem::FileInfo info{};
+  if (rex::filesystem::GetInfo(host_path_, &info)) {
+    create_timestamp_ = info.create_timestamp;
+    access_timestamp_ = info.access_timestamp;
+    write_timestamp_ = info.write_timestamp;
+  }
+}
+
 bool HostPathEntry::SetCreateTimestamp(uint64_t timestamp) {
   if (device_->is_read_only()) {
     return false;
   }
+  if (times_pending_)
+    LoadTimes();  // port 548: the others from the disk first
   create_timestamp_ = timestamp;
   return true;
 }
@@ -566,6 +580,8 @@ bool HostPathEntry::SetAccessTimestamp(uint64_t timestamp) {
   if (device_->is_read_only()) {
     return false;
   }
+  if (times_pending_)
+    LoadTimes();  // port 548
   access_timestamp_ = timestamp;
   return true;
 }
@@ -574,6 +590,8 @@ bool HostPathEntry::SetWriteTimestamp(uint64_t timestamp) {
   if (device_->is_read_only()) {
     return false;
   }
+  if (times_pending_)
+    LoadTimes();  // port 548
   write_timestamp_ = timestamp;
   return true;
 }

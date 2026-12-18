@@ -14,9 +14,9 @@ namespace renut::gpu {
 
 // Render state values as the Xbox D3D API takes them. The game's
 // D3DDevice_SetRenderState_* setters write them into the control registers
-// unchanged: SrcBlend / DestBlend (0x821FF1D0 / 0x821FF8D8, RB_BLENDCONTROL
-// bits 0-4 / 8-12), BlendOp (0x821F54F0, bits 5-7), ZFunc (0x821CB040,
-// RB_DEPTHCONTROL bits 4-6), StencilFail (0x82635868, bits 11-13).
+// unchanged: SrcBlend / DestBlend (0x82282070 / 0x82282778, RB_BLENDCONTROL
+// bits 0-4 / 8-12), BlendOp (0x823133A8, bits 5-7), ZFunc (0x821CB040,
+// RB_DEPTHCONTROL bits 4-6), StencilFail (0x82693188, bits 11-13).
 enum class D3DBlend : u32 {
   Zero = 0,
   One = 1,
@@ -119,7 +119,7 @@ enum class GpuTextureFormat : u32 {
 };
 
 // The render target format in a surface's color info (bits 16-19), as the
-// game's SetSurfaceHeader (0x8263E618) picks it: the high nibble's low bits
+// game's SetSurfaceHeader (0x82527240) picks it: the high nibble's low bits
 // of its per-format table entry, 1 for an 8_8_8_8 format whose X, Y and Z
 // are gamma.
 enum class GpuColorFormat : u32 {
@@ -148,6 +148,9 @@ plume::RenderFormat DepthTargetFormat();
 // banjo-nx (2026-10-19, banjo_deko3d_depth24): the host format of a depth target of D3D format 'd3d_format': 24-bit
 // unorm with stencil (4 bytes a pixel, the Xenos D24S8's own) for D24S8 on deko3d, else DepthTargetFormat().
 plume::RenderFormat DepthTargetFormat(u32 d3d_format);
+// Port 543 (wwe2k14-nx v1.0.1, banjo_deko3d_float_depth_unorm24, off, not exact): a D24FS8 depth target is made D24S8's
+// 24-bit unorm too (deko3d with banjo_deko3d_depth24 only). The view-format check in surfaces.cpp reads it too.
+bool FloatDepthAsUnormOn();
 
 plume::RenderBlend ConvertBlendFactor(u32 factor);
 plume::RenderBlendOperation ConvertBlendOp(u32 op);

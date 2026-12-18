@@ -39,6 +39,7 @@ set(REXSYSTEM_SOURCES
     entry_table.cpp
     export_resolver.cpp
     lzx.cpp
+    lzxd_fast.c  # C7T: libmspack's lzxd.c with the eight-byte match copy (lzx_fast_match_copy)
     mmio_handler.cpp
     map_parser.cpp
     module.cpp
@@ -56,6 +57,8 @@ if(REXGLUE_PLATFORM_SWITCH)
 else()
     add_library(rexruntime SHARED ${REXSYSTEM_SOURCES})
 endif()
+# libmspack's code, as the mspack target: no warnings, and not the target's C++ precompiled header (the only C file here)
+set_source_files_properties(lzxd_fast.c PROPERTIES COMPILE_OPTIONS "-w" SKIP_PRECOMPILE_HEADERS ON)
 add_library(rex::runtime ALIAS rexruntime)
 add_library(rex::system ALIAS rexruntime)
 add_library(rex::kernel ALIAS rexruntime)

@@ -55,7 +55,7 @@ def reads_undefined_at_entry(instructions):
         ops = [o.strip() for o in rest.split(",") if o.strip()]
         # r0 as the base of an address is the constant 0, not a read of r0: d(r0) in D-form loads and stores, the
         # rA operand of indexed ones (lvx128 v1,r0,r11; stwx r3,r0,r4) and of the cache ops (dcbt r0,r3). Reading
-        # it as r0 rejected SA2's sub_82851BD0 / sub_82851BE0 (lvx128 v1,r0,r11) as fragments.
+        # it as r0 rejected SA2's sub_828C0838 / sub_828C0848 (lvx128 v1,r0,r11) as fragments.
         ops = ["0" if re.fullmatch(r"-?\d+\(r0\)", o) else o for o in ops]
         if re.fullmatch(r"(l|st)\w*x(128)?|dcb\w*|icbi", op):
             k = 0 if op.startswith(("dcb", "icbi")) else 1

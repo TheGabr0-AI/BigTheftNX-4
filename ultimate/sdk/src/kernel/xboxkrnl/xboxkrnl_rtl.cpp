@@ -37,6 +37,8 @@
 #include <rex/sys_counters.h>
 #include <rex/thread/atomic.h>
 
+REXCVAR_DECLARE(bool, kernel_stale_stash_check);  // port 534: system/xobject.cpp (global)
+
 namespace rex::kernel::xboxkrnl {
 using namespace rex::system;
 
@@ -368,7 +370,22 @@ REXCVAR_DEFINE_INT32(kernel_critsec_spin, 0, "Kernel",
                      "the lock this many times (with a CPU yield between tries, ~1-2 us for 64) before falling back to "
                      "the full host waiter. 0 = the original behaviour (no spin)");
 
+// Port 534 (wwe2k14-nx, its 7a289a92; kernel_stale_stash_check): the header's wait list words are where
+// XObject::StashHandle keeps the handle of the host event a contended section waits on. Initialisation left them as
+// they were, so a section placed in reused memory (or initialised again) kept the old handle: another object's,
+// possibly of another kind, or freed and reused, and its release signalled the wrong object while the waiter slept for
+// ever (WWE 2K14 with its DLC, in Wwise). The 360 kernel's initialisation resets the wait list, as KeInitializeEvent's
+// zeroing does here; the next contended wait makes the section's event again.
+static void ResetCriticalSectionWaitList(X_RTL_CRITICAL_SECTION* cs) {
+  static const bool on = REXCVAR_GET(kernel_stale_stash_check);
+  if (!on || !cs)
+    return;
+  cs->header.wait_list_flink = 0;
+  cs->header.wait_list_blink = 0;
+}
+
 void xeRtlInitializeCriticalSection(X_RTL_CRITICAL_SECTION* cs, uint32_t cs_ptr) {
+  ResetCriticalSectionWaitList(cs);  // port 534
   cs->header.type = 1;      // EventSynchronizationObject (auto reset)
   cs->header.absolute = 0;  // spin count div 256
   cs->header.signal_state = 0;
@@ -391,6 +408,7 @@ X_STATUS xeRtlInitializeCriticalSectionAndSpinCount(X_RTL_CRITICAL_SECTION* cs, 
     spin_count_div_256 = 255;
   }
 
+  ResetCriticalSectionWaitList(cs);  // port 534
   cs->header.type = 1;  // EventSynchronizationObject (auto reset)
   cs->header.absolute = spin_count_div_256;
   cs->header.signal_state = 0;

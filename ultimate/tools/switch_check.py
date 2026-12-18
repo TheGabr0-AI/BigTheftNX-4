@@ -117,7 +117,7 @@ def table_shape(img, bctr):
                 continue
             idx, at = unshift(img, s_reg, x.addr, 2)
             if idx is None:
-                # katamari-nx (2026-11-01): `rlwinm rS, rI, 2, mb, 29` masks the index as it scales it (sub_822DF3B0:
+                # katamari-nx (2026-11-01): `rlwinm rS, rI, 2, mb, 29` masks the index as it scales it (sub_822E0168:
                 # 27, eight entries); the mask is the bound.
                 d = find_def(img, s_reg, x.addr)
                 if d and d.op == 'rlwinm' and d.sh == 2 and d.me == 29 and 0 < d.mb <= 29:
@@ -256,7 +256,7 @@ def bound_of(img, branches, bctr, shape, lo):
 
     The straight-line run before the bctr starts at a join or after an unconditional branch. Every way into it is
     checked: the fall-through from the code above, and each branch to its first instruction (a dispatch loop jumps
-    back with `cmplwi` + `ble`, SA2's sub_8284C850). The bound is the largest over those paths."""
+    back with `cmplwi` + `ble`, SA2's sub_828BB670). The bound is the largest over those paths."""
     run = straight_run(img, bctr, lo, branches)
     if not run:
         return None, None
@@ -280,7 +280,7 @@ def bound_of(img, branches, bctr, shape, lo):
 
 def inline_count(img, shape, lo, hi):
     """An absolute table placed in the code right after its bctr ends where the code resumes, at its lowest target
-    (SA2: sub_82141700 and sub_82436E48 switch on an argument with no bound check). None if it is not that shape."""
+    (SA2: sub_8215B650 and sub_824822FC switch on an argument with no bound check). None if it is not that shape."""
     t = shape['table']
     if shape['kind'] != 'absolute' or not lo <= t < hi:
         return None
@@ -396,7 +396,7 @@ def main():
     ap.add_argument('--image', default=os.path.join(ROOT, 'out', 'default_image.bin'))
     ap.add_argument('--base', default='0x82000000', help='image base (hex)')
     ap.add_argument('--gen', default=os.path.join(ROOT, 'app', 'generated', 'default'))
-    ap.add_argument('--code', default='82140000:828AF6A8', help='code range lo:hi (hex)')
+    ap.add_argument('--code', default='82159F50:8291EA20', help='code range lo:hi (hex)')
     ap.add_argument('--toml', help='write [[switch_tables]] entries for the tables to fix here')
     ap.add_argument('-v', '--verbose', action='store_true', help='also list the tables with extra cases')
     a = ap.parse_args()
@@ -424,7 +424,7 @@ def main():
             if shape['index'] in ins_at(img, k).writes:
                 # katamari-nx (2026-11-01): a call through a table of function pointers, the index register reused
                 # for the loaded pointer (lwzx r11,r11,r10). A switch the generator wrote here tests some register
-                # that does not hold the index at the bctr: every call falls to its trap (sub_822AC470, the
+                # that does not hold the index at the bctr: every call falls to its trap (sub_822A87A8, the
                 # supermarket DLC level). Only an indirect call is right.
                 g = gen.get(bctr)
                 if g and any(e[1] == 'switch' for e in g):

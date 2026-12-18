@@ -100,13 +100,13 @@ REXCVAR_DECLARE(int32_t, banjo_hot_guard_period);
 
 // Direct3D's own code the native path calls. Hooked ones through their hooks (the shader load: the renderer notes the
 // shader objects there; the three writers: their hand-written natives), the others directly.
-REX_EXTERN(sub_821FAF10);
+REX_EXTERN(sub_82318DB0);
 REX_EXTERN(sub_821FBC70);
 REX_EXTERN(sub_821FC1C8);
 REX_EXTERN(sub_821F9BB8);
-REX_EXTERN(__imp__sub_82239418);
-REX_EXTERN(__imp__sub_821DD898);
-REX_EXTERN(__imp__sub_8263F358);
+REX_EXTERN(__imp__sub_822F5610);
+REX_EXTERN(__imp__sub_821F4610);
+REX_EXTERN(__imp__sub_82527F88);
 REX_EXTERN(__imp__sub_821FB880);
 
 namespace banjo::d3d {
@@ -588,7 +588,7 @@ template <bool indexed>
       const uint32_t from = w;
       ctx.r4.u64 = groups;
       ctx.r3.u64 = d64;
-      sub_821FAF10(ctx, base);
+      sub_82318DB0(ctx, base);
       groups = ctx.r3.u64;
       reload();
       helper_ops(from);
@@ -598,7 +598,7 @@ template <bool indexed>
       ctx.r4.u64 = groups;
       ctx.r5.u64 = L32(dp + dev::kReg2203);
       ctx.r3.u64 = d64;
-      __imp__sub_82239418(ctx, base);
+      __imp__sub_822F5610(ctx, base);
       groups = ctx.r3.u64;
       reload();
       helper_ops(from);
@@ -636,7 +636,7 @@ template <bool indexed>
       const uint32_t from = w;
       ctx.r4.u64 = Rldicr(misc, 9, 5);
       ctx.r3.u64 = d64;
-      __imp__sub_821DD898(ctx, base);
+      __imp__sub_821F4610(ctx, base);
       reload();
       helper_ops(from);
     }
@@ -830,7 +830,7 @@ template <bool indexed>
     counter = (phase << kCountdownBits) | (e.period - 1);
     e.uses.fetch_add(e.period, std::memory_order_relaxed);
   }
-  PPCFunc* const original = indexed ? &__imp__sub_8263F358 : &__imp__sub_821FB880;
+  PPCFunc* const original = indexed ? &__imp__sub_82527F88 : &__imp__sub_821FB880;
   const uint32_t d = ctx.r3.u32;
   if (ctx.r3.u64 < kDeviceLow || ctx.r3.u64 >= kDeviceHigh) {
     original(ctx, base);
@@ -984,7 +984,7 @@ template <bool indexed>
 // (a per-thread tick in the context's slot 62), so one run gives both costs per call under the same load.
 template <bool indexed>
 [[gnu::noinline]] inline bool OriginalTimed(PPCContext& ctx, uint8_t* base, Entry& e) {
-  PPCFunc* const original = indexed ? &__imp__sub_8263F358 : &__imp__sub_821FB880;
+  PPCFunc* const original = indexed ? &__imp__sub_82527F88 : &__imp__sub_821FB880;
   if ((++ctx.host_counters[62] & 15u) != 0) {
     original(ctx, base);
     return true;

@@ -14,7 +14,7 @@ bool Enabled();
 
 std::unique_ptr<rex::system::IGraphicsSystem> CreateGraphicsSystem();
 
-// Called on the game thread when Direct3D binds a shader object (sub_8222F850), before it patches the
+// Called on the game thread when Direct3D binds a shader object (sub_821EE6E8), before it patches the
 // vertex shader: records which library entry the microcode at that physical address belongs to, so the
 // ring can identify IM_LOADs by address No-op without the native system.
 void NoteShaderObject(const uint8_t* base, uint32_t object, bool vertex);
@@ -65,11 +65,11 @@ void NoteMainDevice(uint32_t device);
 // hooked call (`depth` > 0): the call's records are made of what it writes in the new segment.
 // `old_end`: the device's write pointer before the space function ran (the call's last word in the old segment).
 void NoteSegmentSwitch(const uint8_t* base, uint32_t device, uint32_t depth, uint32_t old_end);
-// banjo_d3d_host_submit (step 6): Direct3D's kick (sub_821DF948: r3 the device, r4 its list of segments as (length,
+// banjo_d3d_host_submit (step 6): Direct3D's kick (sub_821F6DD0: r3 the device, r4 its list of segments as (length,
 // address) pairs, r5 how many), around the original. KickBegin returns true when KickEnd must be called.
 bool KickBegin(const uint8_t* base, uint32_t device, uint32_t list, uint32_t count);
 void KickEnd();
-// sub_8263FD60 (r3 the device, r4 the words it copies into the primary ring, r5 how many), before the original.
+// sub_82528990 (r3 the device, r4 the words it copies into the primary ring, r5 how many), before the original.
 void RingWords(const uint8_t* base, uint32_t device, uint32_t words, uint32_t count);
 
 // Called by the ring thread after it writes the read pointer back: wakes the game's D3D GPU wait

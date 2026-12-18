@@ -7,14 +7,14 @@
  * N&B (IDA): a model texture slot named EnvMapShared gets an environment map
  * entry per distinct texture name (sub_822D8FA0; the name without its "top" or
  * "mip" ending, sub_822D98A8), shared and counted. A new one is taken from a
- * pool made at boot, 1024 entries of 76 bytes (sub_82284968:
- * dword_82E1B754 = sub_822EDC90(1024, 76); + 12 free count, + 16 the free
+ * pool made at boot, 1024 entries of 76 bytes (sub_822621F8:
+ * dword_82E1B754 = sub_822B4878(1024, 76); + 12 free count, + 16 the free
  * entries), by sub_822DA088, which uses the entry without checking: with none
  * left it writes through a null pointer (the crash at the first co-op match:
  * guest 0x2C from sub_821E2F48, on the loader thread). Showdown Town loaded as
  * an online match, from the online lobby's scene, needs more than 1024.
  *
- * Here that pool has 4096 entries (sub_822EDC90's other caller, sub_8237A2E0,
+ * Here that pool has 4096 entries (sub_822B4878's other caller, sub_8237A2E0,
  * makes 80 of 140 bytes), about 230 KB more, and running low is logged so the
  * number can be checked.
  */
@@ -27,7 +27,7 @@
 
 #include "renut_engine/renut_logging.h"
 
-REX_EXTERN(__imp__sub_822EDC90);  // object pool (count, size)
+REX_EXTERN(__imp__sub_822B4878);  // object pool (count, size)
 REX_EXTERN(__imp__sub_822DA088);  // a new shared environment map entry
 
 namespace {
@@ -49,12 +49,12 @@ uint32_t Load32(const uint8_t *base, uint32_t va) {
 
 }  // namespace
 
-REX_HOOK_RAW(sub_822EDC90) {
+REX_HOOK_RAW(sub_822B4878) {
   if (ctx.r3.u32 == kGameCount && ctx.r4.u32 == kEntrySize) {
     ctx.r3.u64 = kCount;
     RNUT_INFO("Shared environment maps: room for {} (the game's {})", kCount, kGameCount);
   }
-  __imp__sub_822EDC90(ctx, base);
+  __imp__sub_822B4878(ctx, base);
 }
 
 REX_HOOK_RAW(sub_822DA088) {

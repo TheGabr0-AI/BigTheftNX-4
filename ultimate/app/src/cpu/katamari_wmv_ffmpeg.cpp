@@ -5,11 +5,11 @@
 // Pinata: each function below has Culdcept's instruction count and, with the registers and absolute addresses masked,
 // the same memory offsets and immediates (scratchpad katwmv, 2026-11-23), and they lie at Culdcept's distances from
 // GetData (status -0xD8, flush +0x2C0, destroy +0x318, decode +0x3C8, get output +0x428; the interface filler
-// sub_82594F68, +0x9A8, stores them into C at +4 / +8 / +12 / +16 / +40):
-//   decode      sub_82594988 (Culdcept sub_8259EE00)   get output  sub_825949E8 (sub_8259EE60)
-//   flush       sub_82594880 (sub_8259ECF8)            destroy     sub_825948D8 (sub_8259ED50)
-//   GetData     sub_825945C0 (sub_8259EA38)            status      sub_825944E8 (sub_8259E960)
-//   the stream node's payload fetch (mode 2)  sub_82565A90 (sub_8256FEE8)
+// sub_825D3B40, +0x9A8, stores them into C at +4 / +8 / +12 / +16 / +40):
+//   decode      sub_825D34D0 (Culdcept sub_825DE418)   get output  sub_825D3530 (sub_825DE478)
+//   flush       sub_825D33B8 (sub_825DE310)            destroy     sub_825D3420 (sub_825DE368)
+//   GetData     sub_825D30F8 (sub_825DE050)            status      sub_825D3020 (sub_825DDF78)
+//   the stream node's payload fetch (mode 2)  sub_825A0F38 (sub_825AB548)
 // The wrapper's layout and status codes are Culdcept's (0 OK, 9 no more output, GetData's last chunk 10). The keys are
 // banjo-nx's renamed katamari_*; the notes below are viva's, banjo-nx's and culdcept-nx's, with Katamari's addresses put
 // in. A movie the installer re-encoded (its first frame H.265) plays on nxvideo (RENUT_NXVIDEO, the Switch only: the PC
@@ -28,10 +28,10 @@
 // from sasrt-nx's sasrt_usm_ffmpeg.cpp and tw2de_nx's tw2de_usm_ffmpeg.cpp, credit both). Culdcept Saga links the same
 // XMedia WMV9 wrapper (the same build: the same instructions but for registers, the same FourCCs); N&B's codegen names
 // it, so the hooks take N&B's names for Culdcept's addresses:
-//   decode      sub_8259EE00 -> WmvideoC9DecDecode        get output  sub_8259EE60 -> WmvideoC9DecGetOutput
-//   flush       sub_8259ECF8 -> WmvideoC9DecReset         destroy     sub_8259ED50 -> WmvideoC9DecClose
-//   GetData     sub_8259EA38 -> WMVDecCBGetData_HANDLER   status      sub_8259E960 -> sub_825944E8
-//   the stream node's payload fetch (mode 2)  sub_8256FEE8 -> WMDecCBGetData
+//   decode      sub_825DE418 -> WmvideoC9DecDecode        get output  sub_825DE478 -> WmvideoC9DecGetOutput
+//   flush       sub_825DE310 -> WmvideoC9DecReset         destroy     sub_825DE368 -> WmvideoC9DecClose
+//   GetData     sub_825DE050 -> WMVDecCBGetData_HANDLER   status      sub_825DDF78 -> sub_825D3020
+//   the stream node's payload fetch (mode 2)  sub_825AB548 -> WMDecCBGetData
 // The wrapper's layout is the same (C+32 V; V+32 width, +36 height, +68 the WMV9 decoder, +72 pts, +84 / +88 the
 // sequence header, +108 the frame's I420 size): checked in both games' generated code.
 //
@@ -42,17 +42,17 @@
 // or 60 fps, no B pictures) decoded by FFmpeg on the host instead of Microsoft's WMV9 decoder in guest code (on the
 // console the guest decoder took ~97 % of a core while a movie played, which presented at ~48 fps).
 //
-// The guest codec's interface C (44 bytes, filled by sub_8259F3E0): +4 destroy sub_8259ED50(C), +8 decode
-// sub_8259EE00(C, u32* pcb), +12 get output sub_8259EE60(C, buf, size, u32* pcb, u32*, u64* pts, u32* flag), +16 flush
-// sub_8259ECF8(C), +32 its wrapper V (+32 width, +36 height, +68 the WMV9 decoder, +72 the frame's pts, +84 / +88 the
-// sequence header and its length, +108 the frame's I420 size), +40 GetData sub_8259EA38(C, offset, u8** p, min, u32* n,
+// The guest codec's interface C (44 bytes, filled by sub_825DEB88): +4 destroy sub_825DE368(C), +8 decode
+// sub_825DE418(C, u32* pcb), +12 get output sub_825DE478(C, buf, size, u32* pcb, u32*, u64* pts, u32* flag), +16 flush
+// sub_825DE310(C), +32 its wrapper V (+32 width, +36 height, +68 the WMV9 decoder, +72 the frame's pts, +84 / +88 the
+// sequence header and its length, +108 the frame's I420 size), +40 GetData sub_825DE050(C, offset, u8** p, min, u32* n,
 // u32* not_end): the frame's ASF payload a chunk at a time, status 10 and not_end 0 with its last. All five are reached
 // only through tables (no direct callers), so the hooks below take every call.
 //
 // culdcept_wmv_ffmpeg: 0 the game's decoder; 1 FFmpeg: the frame's chunks taken through GetData as the guest's decoder
 // takes them (the pts kept as it keeps it), decoded, and written as I420 into the player's buffer by get output; 2 both:
 // the game's decoder runs and its picture is shown, FFmpeg decodes the same bytes (taken as the stream node hands them
-// out, sub_8256FEE8) and the planes are compared ([wmv] lines).
+// out, sub_825AB548) and the planes are compared ([wmv] lines).
 //
 // 2026-11-20 (the user: "I think getting hardware h.265 decoding would br good in thr long run ... lets do that"): a movie
 // whose first frame is H.265 (the installer re-encodes the WMV3 video, frame for frame, keeping the ASF file, its audio,
@@ -126,13 +126,13 @@ REXCVAR_DEFINE_STRING(katamari_movie_verify_dump, "", "Katamari/Media",
                       "With katamari_movie_verify: a folder the first compared pair of pictures is written to "
                       "(I420), e.g. sdmc:/switch/renut-nx/logs");
 
-REX_EXTERN(__imp__sub_82594988);  // decode (C, u32* pcb)
-REX_EXTERN(__imp__sub_825949E8);  // get output (C, buf, size, u32* pcb, u32*, u64* pts, u32* flag)
-REX_EXTERN(__imp__sub_82594880);  // flush (C)
-REX_EXTERN(__imp__sub_825948D8);  // destroy (C)
-REX_EXTERN(__imp__sub_825945C0);  // GetData (C, offset, u8** p, min, u32* n, u32* not_end)
-REX_EXTERN(__imp__sub_82565A90);  // the stream node's payload fetch (S, u8** p, u32* n, ...)
-REX_EXTERN(__imp__sub_825944E8);  // the decoder's status to an HRESULT
+REX_EXTERN(__imp__sub_825D34D0);  // decode (C, u32* pcb)
+REX_EXTERN(__imp__sub_825D3530);  // get output (C, buf, size, u32* pcb, u32*, u64* pts, u32* flag)
+REX_EXTERN(__imp__sub_825D33B8);  // flush (C)
+REX_EXTERN(__imp__sub_825D3420);  // destroy (C)
+REX_EXTERN(__imp__sub_825D30F8);  // GetData (C, offset, u8** p, min, u32* n, u32* not_end)
+REX_EXTERN(__imp__sub_825A0F38);  // the stream node's payload fetch (S, u8** p, u32* n, ...)
+REX_EXTERN(__imp__sub_825D3020);  // the decoder's status to an HRESULT
 
 namespace {
 
@@ -374,7 +374,7 @@ void TakeFrame(PPCContext &ctx, uint8_t *base, uint32_t c, std::vector<uint8_t> 
     ctx.r6.u64 = 4;
     ctx.r7.u64 = n_out;
     ctx.r8.u64 = end_out;
-    __imp__sub_825945C0(ctx, base);
+    __imp__sub_825D30F8(ctx, base);
     const uint32_t status = ctx.r3.u32;
     const uint32_t p = Ld32(base, p_out), n = Ld32(base, n_out), not_end = Ld32(base, end_out);
     if (p && n)
@@ -471,10 +471,10 @@ thread_local Movie *t_capture = nullptr;  // mode 2: the movie whose decode call
 }  // namespace
 
 // Decode: one frame.
-REX_HOOK_RAW(sub_82594988) {
+REX_HOOK_RAW(sub_825D34D0) {
   const int mode = REXCVAR_GET(katamari_wmv_ffmpeg);
   if (mode == 0) {
-    __imp__sub_82594988(ctx, base);
+    __imp__sub_825D34D0(ctx, base);
     return;
   }
   const uint32_t c = ctx.r3.u32, pcb = ctx.r4.u32;
@@ -488,7 +488,7 @@ REX_HOOK_RAW(sub_82594988) {
   if (mode == 2) {
     m.captured.clear();
     t_capture = &m;
-    __imp__sub_82594988(ctx, base);  // the game's decoder; its payload fetches captured
+    __imp__sub_825D34D0(ctx, base);  // the game's decoder; its payload fetches captured
     t_capture = nullptr;
     const uint32_t result = ctx.r3.u32;
     Decode(m, base, v, m.captured);
@@ -501,23 +501,23 @@ REX_HOOK_RAW(sub_82594988) {
     // Nothing more in the stream: the game's decoder answers as it would (it finds no bytes either).
     ctx.r3.u64 = c;
     ctx.r4.u64 = pcb;
-    __imp__sub_82594988(ctx, base);
+    __imp__sub_825D34D0(ctx, base);
     return;
   }
   Decode(m, base, v, m.bytes);
   const auto t1 = std::chrono::steady_clock::now();
   St32(base, pcb, m.have ? Ld32(base, v + kFrameSize) : 0);
   ctx.r3.u64 = m.have ? kStatusOk : kStatusNoMoreOutput;
-  __imp__sub_825944E8(ctx, base);
+  __imp__sub_825D3020(ctx, base);
   if (m.have)
     TimeLine(m, c, std::chrono::duration<double, std::milli>(t1 - t0).count(), 0.0);
 }
 
 // Get output: the decoded frame into the player's buffer (I420).
-REX_HOOK_RAW(sub_825949E8) {
+REX_HOOK_RAW(sub_825D3530) {
   const int mode = REXCVAR_GET(katamari_wmv_ffmpeg);
   if (mode == 0) {
-    __imp__sub_825949E8(ctx, base);
+    __imp__sub_825D3530(ctx, base);
     return;
   }
   const uint32_t c = ctx.r3.u32, buf = ctx.r4.u32, size = ctx.r5.u32, pcb = ctx.r6.u32, p7 = ctx.r7.u32,
@@ -527,7 +527,7 @@ REX_HOOK_RAW(sub_825949E8) {
   std::lock_guard lock(m.mutex);
   const uint32_t w = Ld32(base, v + kWidth), h = Ld32(base, v + kHeight);
   if (mode == 2) {
-    __imp__sub_825949E8(ctx, base);  // the game's picture into buf
+    __imp__sub_825D3530(ctx, base);  // the game's picture into buf
     const uint32_t result = ctx.r3.u32;
     if (m.have && m.compared < 40 && Ld32(base, pcb) != 0) {
       ++m.compared;
@@ -597,11 +597,11 @@ REX_HOOK_RAW(sub_825949E8) {
   St64(base, pts, Ld64(base, v + kPts));
   St32(base, flag, 1);
   ctx.r3.u64 = status;
-  __imp__sub_825944E8(ctx, base);
+  __imp__sub_825D3020(ctx, base);
 }
 
 // Flush (a seek, a stop): FFmpeg's references go too.
-REX_HOOK_RAW(sub_82594880) {
+REX_HOOK_RAW(sub_825D33B8) {
   const uint32_t c = ctx.r3.u32;
   {
     Movie &m = MovieFor(c);
@@ -614,11 +614,11 @@ REX_HOOK_RAW(sub_82594880) {
 #endif
     m.have = false;
   }
-  __imp__sub_82594880(ctx, base);
+  __imp__sub_825D33B8(ctx, base);
 }
 
 // Destroy: the movie's FFmpeg decoder freed (the next movie's codec may take the same address).
-REX_HOOK_RAW(sub_825948D8) {
+REX_HOOK_RAW(sub_825D3420) {
   const uint32_t c = ctx.r3.u32;
   {
     Movie &m = MovieFor(c);
@@ -640,15 +640,15 @@ REX_HOOK_RAW(sub_825948D8) {
     m.timed = 0;
     m.since = {};
   }
-  __imp__sub_825948D8(ctx, base);
+  __imp__sub_825D3420(ctx, base);
 }
 
 // Mode 2: the payload fragments the stream node hands the game's decoder, taken as they go (the video decode thread's
 // decode call only: t_capture).
-REX_HOOK_RAW(sub_82565A90) {
+REX_HOOK_RAW(sub_825A0F38) {
   Movie *m = t_capture;
   const uint32_t pp = ctx.r4.u32, pn = ctx.r5.u32;
-  __imp__sub_82565A90(ctx, base);
+  __imp__sub_825A0F38(ctx, base);
   if (m && int32_t(ctx.r3.u32) >= 0 && pp && pn) {
     const uint32_t p = Ld32(base, pp), n = Ld32(base, pn);
     if (p && n && n < (16u << 20))

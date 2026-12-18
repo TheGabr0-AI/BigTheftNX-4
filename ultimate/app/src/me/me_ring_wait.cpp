@@ -82,11 +82,11 @@ void NotifyRingProgress() {
 
 }  // namespace me::native
 
-// banjo-nx: Nuts & Bolts' D3D GPU waits. sub_82634740 is the same D3D check as Mass Effect's sub_821FEBE0: the
+// banjo-nx: Nuts & Bolts' D3D GPU waits. sub_82692060 is the same D3D check as Mass Effect's sub_821FEBE0: the
 // caller passes a wait record (r3: +0 device, +8 the read pointer seen last, +12 when it last changed, +20 the timebase
 // when the wait began), the check compares the read pointer write-back word [[device+10896]] with +8, gives up after
 // 5000 ms without progress (hung bit 0x02 of [device+10941]) and returns 1 = keep waiting. Six game loops call it
-// (ring space sub_8225D370, Swap sub_822554F8, fences sub_821FC6E8 / sub_821DF880 / sub_8264A3D8 / sub_8264AE90); on
+// (ring space sub_8225D370, Swap sub_822554F8, fences sub_821FC6E8 / sub_821F6D08 / sub_826ABCA8 / sub_826AC780); on
 // the console three threads spun in them at ~55 % each while the ring thread compiled a pipeline.
 //
 // The hook sleeps, before running the original check, until the ring thread makes progress (NotifyRingProgress: the
@@ -95,7 +95,7 @@ void NotifyRingProgress() {
 // checks before testing its own condition, which may already hold. The game then checks exactly as before and sees
 // the same values, only later.
 REXCVAR_DEFINE_BOOL(banjo_wait_blocking_ring, true, "Banjo",
-                    "Native renderer: the game's D3D GPU waits (sub_82634740 and its six loops) sleep until the ring "
+                    "Native renderer: the game's D3D GPU waits (sub_82692060 and its six loops) sleep until the ring "
                     "thread advances instead of spinning. Same values seen by the game, less CPU")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
@@ -122,7 +122,7 @@ uint8_t LoadGuest8(uint32_t address) {
 
 }  // namespace
 
-// Optimization_Hook (renut_hooks.toml, inside sub_8225D370's loop, just before its sub_82634740 check): the waiting is
+// Optimization_Hook (renut_hooks.toml, inside sub_8225D370's loop, just before its sub_82692060 check): the waiting is
 // done by the hook below; without it, the yield it always did.
 void WaitRingProgress() {
   if (!BlockingRingWait()) {
@@ -135,9 +135,9 @@ void WaitRingProgress() {
 // katamari-nx (2026-10-30): N&B's ring-wait function; not hooked in Beautiful Katamari (the address is another function
 // here). KATAMARI_BANJO_ADDRESS_HOOKS stays 0 until the game's own wait is found.
 #if KATAMARI_BANJO_ADDRESS_HOOKS
-REX_EXTERN(__imp__sub_82634740);
-REX_HOOK_RAW(sub_82634740) {
-  BANJO_RENUT_YIELD_SHARED(sub_82634740)  // Renut's renderer chosen (banjo_renderer = "renut")
+REX_EXTERN(__imp__sub_82692060);
+REX_HOOK_RAW(sub_82692060) {
+  BANJO_RENUT_YIELD_SHARED(sub_82692060)  // Renut's renderer chosen (banjo_renderer = "renut")
   using namespace me::native;
   if (BlockingRingWait()) {
     const uint32_t record = ctx.r3.u32;
@@ -161,9 +161,9 @@ REX_HOOK_RAW(sub_82634740) {
       }
     }
   }
-  __imp__sub_82634740(ctx, base);
+  __imp__sub_82692060(ctx, base);
 }
 #endif  // KATAMARI_BANJO_ADDRESS_HOOKS
 
-// banjo-nx: Mass Effect's other hooks on its D3D busy-waits (sub_822CE0C0 render-thread handoff, sub_82811750
+// banjo-nx: Mass Effect's other hooks on its D3D busy-waits (sub_82322F78 render-thread handoff, sub_82880540
 // occlusion poll) are not ported: Banjo's equivalents have not been identified.

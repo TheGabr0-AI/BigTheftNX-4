@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "profiler/profiler.h"
 #include "renut_engine/display_sync.h"  // banjo-nx (2026-10-19, latency batch 3)
+#include "renut_engine/limiter_spin.h"  // port 698
 
 #include <chrono>
 #include <cstdlib>
@@ -15,14 +16,14 @@
 
 REXCVAR_DEFINE_INT32(target_refreshRate, -1, "Nuts&Bolts/Performance", "The index for a given VSync setting. Options are: \n\t-1 = Unaffected\n\t0 = Immediate (Uncapped)\n\t1 = 60Hz\n\t2 = 30Hz (No Threshold)\n\t3 = 20Hz\n\t4 - 9 = Variants of 30Hz.").range(-1, 9);
 
-// Typed import of the original generated implementation at sub_823bbe58.
+// Typed import of the original generated implementation at sub_823c8798.
 REX_IMPORT(__imp__rex_setParamInterval, setParamInterval, void(int));
 
 static std::once_flag g_refreshRateCallbackSet_once;
 bool isInKlungoGame = false;
 
 // TODO: Implement a callback so that we can set the vsync value and have it auto change.
-void refreshRate_hook(PPCRegister& r3) // Called at 823bbe58 (Start of the function)
+void refreshRate_hook(PPCRegister& r3) // Called at 823c8798 (Start of the function)
 {
 	bool overrideTarget = false;
 	
@@ -45,13 +46,13 @@ void refreshRate_hook(PPCRegister& r3) // Called at 823bbe58 (Start of the funct
 	currentSyncVal = r3.u32;
 }
 
-void klungoConstruct_hook() // Called at 8244a7a0 (End of the function)
+void klungoConstruct_hook() // Called at 824dc1e8 (End of the function)
 {
 	isInKlungoGame = true;
 	setParamInterval(2);
 }
 
-void klungoDestruct_hook() // Called at 8244b744 (End of the function)
+void klungoDestruct_hook() // Called at 824833fc (End of the function)
 {
 	isInKlungoGame = false;
 	setParamInterval(REXCVAR_GET(target_refreshRate));
@@ -59,7 +60,7 @@ void klungoDestruct_hook() // Called at 8244b744 (End of the function)
 
 // banjo-nx (2026-10-29, title update 3, from reNut upstream ab60251): Klungo's arcade 2 (the DLC) is its own game
 // object (sub_823C47E0 builds it, sub_823C68A8 tears it down), held at 30 fps the same way (config/renut_hooks.toml:
-// 0x823C519C and 0x823C6B80, the ends of those two).
+// 0x823D72AC and 0x823CF7A8, the ends of those two).
 void klungoDlcConstruct_hook()
 {
 	klungoConstruct_hook();
@@ -175,12 +176,13 @@ void renutFrameLimit()
 			previousRelease = release;
 			next = clock::time_point(std::chrono::duration_cast<clock::duration>(std::chrono::nanoseconds(release)));
 			if (next > now) {
-				constexpr auto kTail = std::chrono::microseconds(400);
+				const bool hint = renut::limiter::SpinHintOn();  // port 698
+				const auto kTail = renut::limiter::Tail(hint);
 				for (;;) {
 					now = clock::now();
 					if (now >= next) break;
 					if (next - now > kTail) std::this_thread::sleep_for(next - now - kTail);
-					else std::this_thread::yield();
+					else renut::limiter::SpinPause(hint);
 				}
 			}
 			banjo::display_sync::NoteRelease(release, anchored);
@@ -200,7 +202,8 @@ void renutFrameLimit()
 #if defined(_WIN32)
 	HANDLE timer = renutFrameTimer();
 #endif
-	constexpr auto kSpinTail = std::chrono::microseconds(400);
+	const bool spinHint = renut::limiter::SpinHintOn();  // port 698
+	const auto kSpinTail = renut::limiter::Tail(spinHint);
 	for (;;) {
 		now = clock::now();
 		if (now >= next) break;
@@ -223,7 +226,7 @@ void renutFrameLimit()
 			std::this_thread::sleep_for(waitFor);
 #endif
 		} else {
-			std::this_thread::yield();  // brief sub-ms tail for pacing accuracy
+			renut::limiter::SpinPause(spinHint);  // brief sub-ms tail for pacing accuracy (port 698: the hint, or yield)
 		}
 	}
 }

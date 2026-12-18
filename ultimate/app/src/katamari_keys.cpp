@@ -39,6 +39,11 @@ REXCVAR_DEFINE_BOOL(disable_msaa, false, "Katamari/Graphics",
 REXCVAR_DEFINE_STRING(frame_cap, "Off", "Katamari/Performance",
                       "Frame rate cap: Off (the game's own, uncapped as on the Xbox 360) or a number of frames a second")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// Theft4-NX (C2, EN1; docs/POST_BETA2_TECHNICAL_AUDIT.md section 24): read by the SDK's ui/switch_perf.cpp by name.
+REXCVAR_DEFINE_BOOL(t4_battery_diag, false, "Theft4/C2",
+                    "C2 EN1: a 'battery:' line in logs/rex/rex_profile.log every 10 s (raw charge %, charger, enough "
+                    "power), for the frame_cap 30 / Off battery A/B. One psm call a block. Read at start")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // katamari-nx (2026-11-02, the user's request: a 30 fps cap in katamari.toml, off by default): renutFrameLimit of
 // renut_engine/frameHooks.cpp, called at the end of the game's Swap (d3d/hooks/device.cpp). With the display's refresh

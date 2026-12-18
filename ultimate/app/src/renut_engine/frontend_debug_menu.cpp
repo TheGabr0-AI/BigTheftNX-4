@@ -13,13 +13,13 @@ REXCVAR_DEFINE_STRING(debug_main_menu, "main", "Nuts&Bolts/Debug", "Opens the un
 static constexpr uint32_t kSceneMainMenu = 76;   // XuiScene_BanjoX_Frontend_MainMenu
 static constexpr uint32_t kSceneStartMenu = 78;  // XuiScene_BanjoX_Frontend_StartMenu
 
-REX_EXTERN(__imp__sub_823B7B50);  // original scene open
+REX_EXTERN(__imp__sub_823C42D0);  // original scene open
 
-REX_HOOK_RAW(sub_823B7B50) {
+REX_HOOK_RAW(sub_823C42D0) {
 	if (ctx.r4.u32 == kSceneStartMenu && REXCVAR_GET(debug_main_menu) == "debug") {
 		// Full 64-bit write, same as the `li r4, N` this replaces.
 		ctx.r4.u64 = kSceneMainMenu;
 	}
 
-	__imp__sub_823B7B50(ctx, base);
+	__imp__sub_823C42D0(ctx, base);
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pgr3-nx scratch: a compact summary of generated functions: size, stores (with displacements), calls.
 
-  python -I out/fn_summary.py app/generated 823C9DB0 823C9EF8 ...
+  python -I out/fn_summary.py app/generated 823D2C60 823D2DA8 ...
 """
 import glob
 import os

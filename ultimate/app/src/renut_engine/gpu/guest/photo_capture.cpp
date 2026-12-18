@@ -2,11 +2,11 @@
  * @file    gpu/guest/photo_capture.cpp
  * @brief   N&B's frame capture for photos, native.
  *
- * sub_825160B0 (BOOL (D3DTexture *photo)) copies the frame into a CPU
- * texture: photo mode's shot (sub_82269D20, state 3) and the pause menu's
- * backdrop (sub_8253ECD4, sub_824F1530), all into stru_82DF06C4, the
- * screen-sized D3DFMT_LIN_X8R8G8B8 texture sub_822E8660 sets up. The game
- * then shows it and saves it to the album from guest memory (sub_82516250).
+ * sub_8265E738 (BOOL (D3DTexture *photo)) copies the frame into a CPU
+ * texture: photo mode's shot (sub_8221A358, state 3) and the pause menu's
+ * backdrop (sub_8257669C, sub_8253C548), all into stru_82DF06C4, the
+ * screen-sized D3DFMT_LIN_X8R8G8B8 texture sub_822AF248 sets up. The game
+ * then shows it and saves it to the album from guest memory (sub_8265E8D8).
  * The original waits for the GPU to be idle, resolves render target 0 (the
  * size of the device's automatic back buffer, +0x39F0) into an X8R8G8B8
  * header over scratch memory (sub_821B7FC0: dword_82DF070C), locks both and
@@ -18,7 +18,7 @@
  * after the work queued before the call) and the words go into the photo's
  * rows, which is what the untile leaves there. Left out: the scratch header
  * and its resolve's device work (fences on a header that lives for the call),
- * and the cache flushes of both ranges (sub_8263D360).
+ * and the cache flushes of both ranges (sub_8269AC30).
  */
 #include <algorithm>
 #include <cstring>
@@ -54,7 +54,7 @@ u32 LoadU32(u32 va) {
   return p ? u32(*p) : 0;
 }
 
-// BOOL sub_825160B0(D3DTexture *photo) [0x825160B0]
+// BOOL sub_8265E738(D3DTexture *photo) [0x8265E738]
 u32 PhotoCapture_hook(u32 photo) {
   const u32 device = LoadU32(kDevicePointer);
   const u32 back_buffer = device ? LoadU32(device + native::off::AutoBackBuffer) : 0;
@@ -116,11 +116,11 @@ u32 PhotoCapture_hook(u32 photo) {
   }
   // No D3D::UnlockResource, as in the original: the photo's content check
   // sees the new words. (An unlock would make it lock-driven, and the album's
-  // XGCopySurface into it, sub_822E9970, writes without one.)
+  // XGCopySurface into it, sub_822B0558, writes without one.)
   return 1;
 }
 
 } // namespace
 
 // katamari-nx (2026-10-30): N&B's photo function; another function in Beautiful Katamari. Compiled, not registered.
-BANJO_RENUT_UNHOOKED_HOOK(sub_825160B0, PhotoCapture_hook);  // sub_825160B0
+BANJO_RENUT_UNHOOKED_HOOK(sub_8265E738, PhotoCapture_hook);  // sub_8265E738

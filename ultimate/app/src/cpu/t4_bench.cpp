@@ -435,7 +435,7 @@ void PlanTick(uint64_t now) {
         p.phase = Plan::kWarm;
         return;
       }
-      theft4::debug::ApplyPresetLive(StartupPreset());
+      theft4::debug::ApplyPresetLive(StartupPreset(), true);
       REXLOG_INFO("[bench] plan done: {} segments in logs/bench/t4_bench.csv; the keys back to t4_preset's ({})",
                   p.steps.size(), StartupPreset() >= 0 ? theft4::debug::PresetName(StartupPreset()) : "defaults");
 #if REX_PLATFORM_SWITCH
@@ -509,7 +509,7 @@ void OnGameFrame() {
     if (!REXCVAR_GET(t4_bench_scene_u35).empty()) REXCVAR_SET(t4_bench_scene, REXCVAR_GET(t4_bench_scene_u35));
     // U21: t4_preset's live keys, once (the threads made before this frame are moved by the layout).
     if (const int preset = StartupPreset(); preset >= 0) {
-      const int keys = theft4::debug::ApplyPresetLive(preset);
+      const int keys = theft4::debug::ApplyPresetLive(preset, true);  // C5: the toml's own keys win
       REXLOG_INFO("[bench] t4_preset = {}: {} live keys set ({})", theft4::debug::PresetName(preset), keys,
                   theft4::debug::DescribeOptions());
     } else if (!REXCVAR_GET(t4_preset).empty()) {

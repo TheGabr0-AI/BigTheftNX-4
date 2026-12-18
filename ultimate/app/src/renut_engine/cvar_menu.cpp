@@ -25,25 +25,25 @@
 // -----------------------------------------------------------------------------
 static constexpr uint32_t kItemCount = 0x82E1048C;  // dword_82FA32F4 (content row count, BE)
 
-// XUI item struct offsets (from sub_823B2798): +8 = wide text buffer,
+// XUI item struct offsets (from sub_823C11C0): +8 = wide text buffer,
 // +268 = flag, +272 = wcslen.
 static constexpr uint32_t kItemTextOff = 8;
 static constexpr uint32_t kItemFlagOff = 268;
 static constexpr uint32_t kItemLenOff = 272;
 
-// Pause-menu object field offsets used by the dispatch guard (from sub_8258E008).
+// Pause-menu object field offsets used by the dispatch guard (from sub_825CC0E0).
 static constexpr uint32_t kMenuListOff = 284;   // *(a1+284) = list container handle
 static constexpr uint32_t kMenuList2Off = 248;  // *(a1+248) = alternate source handle
-// Dpad nav message sources (from sub_8258C948 / sub_8258C010 "leftButton"/"rightButton").
+// Dpad nav message sources (from sub_825CA880 / sub_825C9F48 "leftButton"/"rightButton").
 static constexpr uint32_t kPauseLeftMsgOff = 264;   // *(a1+264) = dpad-left ("leftButton")
 static constexpr uint32_t kPauseRightMsgOff = 268;  // *(a1+268) = dpad-right ("rightButton")
 
 // ---- Section (tab strip) --------------------------------------------------
 // The pause screen is one XUI scene with a data-driven tab strip:
 //   dword_82FA32C4[] = visible section ids, dword_82FA32C0 = count
-//   sub_8258B948 builds the strip; sub_8258D3A8 sets each tab's icon
-//   (off_82E51538[2*id]); sub_825A7CF0 sets the selected section's title text
-//   (off_82E5153C[2*id]); sub_8258D038(obj,mode) switches sections (mode = id,
+//   sub_825C8E68 builds the strip; sub_825CB2E0 sets each tab's icon
+//   (off_82E51538[2*id]); sub_825E7FC8 sets the selected section's title text
+//   (off_82E5153C[2*id]); sub_825CAF70(obj,mode) switches sections (mode = id,
 //   jump table bounded mode<=7).
 // We add a synthetic section id 8 = "reNut Settings" whose content is the cvar
 // list. The game only ever uses ids 0..7.
@@ -64,17 +64,17 @@ static constexpr bool kTuPauseTab = false;
 // -----------------------------------------------------------------------------
 // Originals + recompiled helpers we call back into
 // -----------------------------------------------------------------------------
-REX_EXTERN(__imp__sub_8258E8F8);  // original item label callback
-REX_EXTERN(__imp__sub_8258E008);  // original dispatch callback
-// REX_EXTERN(__imp__sub_825A7CF0): the section title-text setter, inlined on title update 3 (pauseSection_InjectTab)
-REX_EXTERN(__imp__sub_8258D3A8);  // original tab icon setter
-REX_EXTERN(__imp__sub_8258D038);  // original section switch (setMode)
-REX_EXTERN(__imp__sub_8258C948);  // original pause input handler
+REX_EXTERN(__imp__sub_825CC9D0);  // original item label callback
+REX_EXTERN(__imp__sub_825CC0E0);  // original dispatch callback
+// REX_EXTERN(__imp__sub_825E7FC8): the section title-text setter, inlined on title update 3 (pauseSection_InjectTab)
+REX_EXTERN(__imp__sub_825CB2E0);  // original tab icon setter
+REX_EXTERN(__imp__sub_825CAF70);  // original section switch (setMode)
+REX_EXTERN(__imp__sub_825CA880);  // original pause input handler
 
 // Rebuild the pause list (re-runs the builder, which re-fires our injection hook).
-REX_IMPORT(sub_8258DC38, RenutRebuildPauseMenu, void(uint32_t));
+REX_IMPORT(sub_825CBD10, RenutRebuildPauseMenu, void(uint32_t));
 // Query the currently selected row index of a list container.
-REX_IMPORT(sub_8255E5B0, RenutGetCurSel, uint32_t(uint32_t));
+REX_IMPORT(sub_82599220, RenutGetCurSel, uint32_t(uint32_t));
 // Set an XUI text element's text (element handle, guest wide-string ptr).
 REX_IMPORT(sub_82A25780, RenutSetTitleText, uint32_t(uint32_t, uint32_t));
 
@@ -421,7 +421,7 @@ void RenutSaveConfig() {
 
 // =============================================================================
 // Midasm hook: content-row count injection (LABEL_52 of the builder, guest
-// 0x8258DF24). When our section is showing cvars, override the row count with
+// 0x825CBFFC). When our section is showing cvars, override the row count with
 // our flattened display-row count; the label/dispatch overrides supply the rest
 // from g_rows. Otherwise leave the game's normal menu untouched.
 // =============================================================================
@@ -434,7 +434,7 @@ void pauseMenu_InjectItems() {
 
 // =============================================================================
 // Midasm hook: cursor restore (builder tail, at the XuiContainerSetCurSel call,
-// guest 0x8258DFB4). The game hard-codes selection 0 (li r4,0); when a toggle
+// guest 0x825CC08C). The game hard-codes selection 0 (li r4,0); when a toggle
 // asked us to preserve the cursor, override r4 with that row index.
 // =============================================================================
 void pauseMenu_RestoreSel(PPCRegister& r4) {
@@ -445,10 +445,10 @@ void pauseMenu_RestoreSel(PPCRegister& r4) {
 }
 
 // =============================================================================
-// Override: per-item label callback (sub_8258E8F8)
+// Override: per-item label callback (sub_825CC9D0)
 //   a1 = r3 (context), a2 = r4 (item index), a3 = r5 (item XUI object)
 // =============================================================================
-REX_HOOK_RAW(sub_8258E8F8) {
+REX_HOOK_RAW(sub_825CC9D0) {
   const uint32_t index = ctx.r4.u32;
   const uint32_t itemObj = ctx.r5.u32;
 
@@ -460,14 +460,14 @@ REX_HOOK_RAW(sub_8258E8F8) {
     return;
   }
 
-  __imp__sub_8258E8F8(ctx, base);
+  __imp__sub_825CC9D0(ctx, base);
 }
 
 // =============================================================================
-// Override: selection/dispatch callback (sub_8258E008)
+// Override: selection/dispatch callback (sub_825CC0E0)
 //   a1 = r3 (pause object), a2 = r4 (message source), a3 = r5, a4 = r6
 // =============================================================================
-REX_HOOK_RAW(sub_8258E008) {
+REX_HOOK_RAW(sub_825CC0E0) {
   const uint32_t pauseObj = ctx.r3.u32;
   const uint32_t source = ctx.r4.u32;
 
@@ -509,7 +509,7 @@ REX_HOOK_RAW(sub_8258E008) {
     }
   }
 
-  __imp__sub_8258E008(ctx, base);
+  __imp__sub_825CC0E0(ctx, base);
 }
 
 // =============================================================================
@@ -530,12 +530,12 @@ void renutCvarMenu_FrameTick() {
 // =============================================================================
 
 // -----------------------------------------------------------------------------
-// Midasm hook: append our section id to the tab strip (end of sub_8258B948,
-// guest 0x8258BE00, right after dword_82FA32C0 is finalized).
+// Midasm hook: append our section id to the tab strip (end of sub_825C8E68,
+// guest 0x825C9C88, right after dword_82FA32C0 is finalized).
 // -----------------------------------------------------------------------------
 void pauseSection_InjectTab() {
   // banjo-nx (2026-10-29, title update 3): the tab is not added on the TU. Its compiler inlined the section title
-  // setter (base sub_825A7CF0) into the strip's two callers, so nothing gives our id 8 its title (the inlined code
+  // setter (base sub_825E7FC8) into the strip's two callers, so nothing gives our id 8 its title (the inlined code
   // would read off_82E5153C[2 * 8], past the game's table), and the pause object's offsets this file uses have not
   // been checked against the TU's code yet. Every other hook here acts only while our section is showing, so with
   // no tab they pass straight through. Settings stay in renut.toml.
@@ -550,30 +550,30 @@ void pauseSection_InjectTab() {
 }
 
 // -----------------------------------------------------------------------------
-// Override: tab icon setter (sub_8258D3A8)
+// Override: tab icon setter (sub_825CB2E0)
 //   a1 = r3, a2 = r4 (tab index), a3 = r5 (tab XUI object)
 // For our section, temporarily borrow section 0's icon (the game-settings gear)
 // so the original code loads a valid, already-preloaded icon.
 // -----------------------------------------------------------------------------
-REX_HOOK_RAW(sub_8258D3A8) {
+REX_HOOK_RAW(sub_825CB2E0) {
   const uint32_t tabPos = ctx.r4.u32;
   const uint32_t idAddr = kSectionArray + tabPos * 4;
   if (ReadGuestBE32(base, idAddr) == kSectionRenut) {
     WriteGuestBE32(base, idAddr, kSectionIconBorrow);  // town-map icon (unused elsewhere)
-    __imp__sub_8258D3A8(ctx, base);
+    __imp__sub_825CB2E0(ctx, base);
     WriteGuestBE32(base, idAddr, kSectionRenut);       // restore
     return;
   }
-  __imp__sub_8258D3A8(ctx, base);
+  __imp__sub_825CB2E0(ctx, base);
 }
 
 // -----------------------------------------------------------------------------
-// Override: section title text setter (sub_825A7CF0)
+// Override: section title text setter (sub_825E7FC8)
 //   a1 = r3 (pause object), a2 = r4 (current tab index)
 // For our section, set the title to "reNut Settings".
 // -----------------------------------------------------------------------------
-#if 0  // banjo-nx (2026-10-29): sub_825A7CF0 does not exist on title update 3 (inlined); see pauseSection_InjectTab.
-REX_HOOK_RAW(sub_825A7CF0) {
+#if 0  // banjo-nx (2026-10-29): sub_825E7FC8 does not exist on title update 3 (inlined); see pauseSection_InjectTab.
+REX_HOOK_RAW(sub_825E7FC8) {
   const uint32_t pauseObj = ctx.r3.u32;
   const uint32_t tabPos = ctx.r4.u32;
   if (ReadGuestBE32(base, kSectionArray + tabPos * 4) == kSectionRenut) {
@@ -591,17 +591,17 @@ REX_HOOK_RAW(sub_825A7CF0) {
     ctx.r3.u64 = 0;
     return;
   }
-  __imp__sub_825A7CF0(ctx, base);
+  __imp__sub_825E7FC8(ctx, base);
 }
 #endif
 
 // -----------------------------------------------------------------------------
-// Override: section switch / setMode (sub_8258D038)
+// Override: section switch / setMode (sub_825CAF70)
 //   a1 = r3 (pause object), a2 = r4 (section id / mode)
 // Selecting our section builds the cvar list as its content; leaving it clears
 // cvar display so the real section builders run normally.
 // -----------------------------------------------------------------------------
-REX_HOOK_RAW(sub_8258D038) {
+REX_HOOK_RAW(sub_825CAF70) {
   const uint32_t pauseObj = ctx.r3.u32;
   const uint32_t mode = ctx.r4.u32;
 
@@ -609,26 +609,26 @@ REX_HOOK_RAW(sub_8258D038) {
     SnapshotCvars();
     g_cvarMenuOpen = true;
     g_restoreSel = -1;
-    __imp__sub_8258D038(ctx, base);  // housekeeping (mode>7 falls through, stores mode)
+    __imp__sub_825CAF70(ctx, base);  // housekeeping (mode>7 falls through, stores mode)
     rex::CallFrame frame{ctx};
     RenutRebuildPauseMenu(frame, base, pauseObj);  // build the cvar list into the content list
     return;
   }
 
   g_cvarMenuOpen = false;  // a normal section owns the content list again
-  __imp__sub_8258D038(ctx, base);
+  __imp__sub_825CAF70(ctx, base);
 }
 
 // -----------------------------------------------------------------------------
-// Override: pause input handler (sub_8258C948)
+// Override: pause input handler (sub_825CA880)
 //   a1 = r3 (pause object)
 // Its "activate content item" dispatch is a jump table bounded to modes 0..7
-// (mode 0 -> sub_8258E008). In our section (mode 8) A-press is dropped, so cvars
+// (mode 0 -> sub_825CC0E0). In our section (mode 8) A-press is dropped, so cvars
 // never toggle. While our section is active, present mode 0 for the duration of
-// the call so "activate" routes to sub_8258E008 (our toggle). We restore mode 8
+// the call so "activate" routes to sub_825CC0E0 (our toggle). We restore mode 8
 // afterward unless the call itself switched sections (LEFT/RIGHT nav).
 // -----------------------------------------------------------------------------
-REX_HOOK_RAW(sub_8258C948) {
+REX_HOOK_RAW(sub_825CA880) {
   const uint32_t pauseObj = ctx.r3.u32;
   const uint32_t source = ctx.r4.u32;
   const uint32_t modeAddr = pauseObj + kPauseModeField;
@@ -675,11 +675,11 @@ REX_HOOK_RAW(sub_8258C948) {
   }
 
   if (inRenut) {
-    WriteGuestBE32(base, modeAddr, 0);  // route activate -> sub_8258E008
-    __imp__sub_8258C948(ctx, base);
+    WriteGuestBE32(base, modeAddr, 0);  // route activate -> sub_825CC0E0
+    __imp__sub_825CA880(ctx, base);
     if (ReadGuestBE32(base, modeAddr) == 0)  // call didn't switch sections
       WriteGuestBE32(base, modeAddr, kSectionRenut);
     return;
   }
-  __imp__sub_8258C948(ctx, base);
+  __imp__sub_825CA880(ctx, base);
 }

@@ -4,8 +4,8 @@
 // The game's water ripples are a simulation in two 256x256 render targets (WATER_SURFACE0/1_COLOUR, the water phase's
 // +2192 and +2208). Each main-thread frame the water phase's draw list locks one (CLockRenderTargetDC), draws the next
 // step into it from the other (CDrawWaterSurfaceDC), then flips its flag (+2356). The scene phase, built after it in the
-// same main-thread frame, then writes the surface just drawn into a plain global (0x82B560F0, sub_8231AD10) that a
-// callback in the render thread's draw list (sub_821C9FD0) hands to the water shader. The render thread runs that
+// same main-thread frame, then writes the surface just drawn into a plain global (0x82CA9C50, sub_8235E1D0) that a
+// callback in the render thread's draw list (sub_82293878) hands to the water shader. The render thread runs that
 // callback a frame or more after the main thread wrote the global; when the main thread has already built the next
 // frame, the global names the next frame's target, which in this frame is the source: the water shader reads the older
 // step in some frames and the newer in others (U51 launch 1's captures: A B A B with 3000+ draws a frame, A A A B with

@@ -121,8 +121,8 @@ def main():
             if op in (14, 15, 32, 24, 25) and rt == rd and not (op == 14 and ra == rd):
                 break
             # culdcept-nx (2026-11-20): the other forms that write rD end it too. Culdcept Saga's one candidate was
-            # `lis r11,0x8218` at 0x82182E4C, `lbz r11,10810(r31)`, then `ori r11,r11,0x4` (a flag bit set in the byte
-            # it loaded): "0x82180004", the middle of a function. D-form loads and mulli / subfic write rT; the logical
+            # `lis r11,0x8218` at 0x821AA534, `lbz r11,10810(r31)`, then `ori r11,r11,0x4` (a flag bit set in the byte
+            # it loaded): "0x821A76EC", the middle of a function. D-form loads and mulli / subfic write rT; the logical
             # immediates and the rotates write rA (rS / rT is their source). X-form (op 31) is left alone: telling its
             # writes from its reads needs the extended opcode, and ending a pair too early could hide a real callback.
             if op in (7, 8, 33, 34, 35, 40, 41, 42, 43, 46, 58) and rt == rd:

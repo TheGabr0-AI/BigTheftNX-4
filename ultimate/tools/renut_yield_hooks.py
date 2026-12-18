@@ -64,19 +64,19 @@ def main():
     raw = open(SWAP_FILE, encoding='utf-8', newline='').read()
     nl = '\r\n' if '\r\n' in raw else '\n'
     t = raw.replace('\r\n', '\n')
-    old = '  __imp__sub_8261FE50(ctx, base);\n  g_peggle2_game_frames.fetch_add(1, std::memory_order_relaxed);\n'
-    if 'renut_native_sub_8261FE50' not in t:
+    old = '  __imp__sub_82608950(ctx, base);\n  g_peggle2_game_frames.fetch_add(1, std::memory_order_relaxed);\n'
+    if 'renut_native_sub_82608950' not in t:
         if t.count(old) != 1:
             sys.exit('renut_yield_hooks: the Swap hook is not as expected')
-        if '8261FE50' in sh:
-            new = ('#if PEGGLE2_RENUT_RENDERER\n  if (::banjo::renut_gpu::Active()) {\n    renut_native_sub_8261FE50(ctx, base);  '
+        if '82608950' in sh:
+            new = ('#if PEGGLE2_RENUT_RENDERER\n  if (::banjo::renut_gpu::Active()) {\n    renut_native_sub_82608950(ctx, base);  '
                    '// Renut\'s Swap (presents)\n    g_peggle2_game_frames.fetch_add(1, std::memory_order_relaxed);\n'
                    '    return;\n  }\n#endif\n' + old)
         else:
             new = old
         t = add_include(t.replace(old, new))
         open(SWAP_FILE, 'w', encoding='utf-8', newline='').write(t.replace('\n', nl))
-        print('renut_yield_hooks: Swap hook hands over' if '8261FE50' in sh else 'renut_yield_hooks: Swap not shared')
+        print('renut_yield_hooks: Swap hook hands over' if '82608950' in sh else 'renut_yield_hooks: Swap not shared')
 
 
 if __name__ == '__main__':

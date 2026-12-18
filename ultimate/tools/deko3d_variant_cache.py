@@ -18,6 +18,7 @@ NRO and adds what it compiles itself. Game data: the build tree and the SD card 
 """
 import argparse
 import concurrent.futures
+import hashlib  # port 722
 import json
 import os
 import re
@@ -29,8 +30,9 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NO_HALVES = True  # ssasr-nx (2026-11-30): --no-census-halves; port 461: the base's default (--census-halves adds them)
 BATCH_OFF = False  # ssasr-nx (2026-12-01): --census-batch-off
-UAM = os.path.join(ROOT, 'out', 'deko3d_tools', 'uam-build', 'uam.exe')
-TAG = b'uam110-sw8-bnx4\0'  # banjo_renut_deko3d.cpp kCacheTag (16 bytes with its terminator)
+UAM = os.path.join(ROOT, 'out', 'deko3d_tools', 'uam-build', 'uam' + ('.exe' if os.name == 'nt' else ''))  # port 637
+UAM = os.environ.get('DEKO3D_UAM') or UAM  # BigTheftNX-4 A4: another uam build (an A/B of two compilers)
+TAG = b'uam110-sw8-bnx7\0'  # banjo_renut_deko3d.cpp kCacheTag (16 bytes with its terminator) (bnx5: port 521, uam patch 9; bnx6: port 535, uam patch 10; bnx7: port 612, uam patch 14)
 DEFINE_RE = re.compile(r'#define SPIRV_CROSS_CONSTANT_ID_(\d+) (\S+)')
 
 
@@ -559,13 +561,14 @@ def read_list(path, blend_skip_on, alpha_guess=ALPHA_GUESS, primary_only=False):
                     spec[1384 + k] = types_hi[k]
         if no_clip:
             spec[929] = 0
-        # theft4-nx (2026-11-13, U8): the reserved word's bits 4-7 and 8 on, render/pipeline.cpp's constants 924 (the
-        # targets the GPU gamma-encodes) and 925 (their colour exponent biases; halo3-nx 2026-11-03), pixel shader only.
-        # GTA IV's HDR targets have them (925 = 63): without them every such pipeline's variants were missing.
+        # blur-nx (2026-11-17): halo3-nx's target constants, as render/pipeline.cpp gives them: the gamma targets (924, the
+        # key's reserved bits 4-7) and the colour exponent biases (925, bits 8-31), with blur_renut_target_bias_rgb's 927 (on
+        # by default) beside 925. Not here before: those pipelines' variants were compiled on the device every time.
         if ps and (reserved >> 4) & 0xF:
             spec[924] = (reserved >> 4) & 0xF
         if ps and reserved >> 8:
             spec[925] = reserved >> 8
+            spec[927] = target_bias_927(sw[7]) if GENERIC_TARGETS else 1  # dmc_devil-nx: Build()'s value
         for w in range(8):
             for b in range(32):
                 if mask[w] >> b & 1:
@@ -695,12 +698,6 @@ def load_plain_guess(table):
         if mask:
             PLAIN_GUESS[int(m.group(1), 16)] = mask
     return len(PLAIN_GUESS)
-
-
-def plume_generic_drops(cid):
-    """theft4-nx (2026-11-13, U8): plume_deko3d.cpp genericDrops, the constants a generic variant leaves out (the
-    game's bools, 900, 901, 903-906, 909, 920-923, 929)."""
-    return 1000 <= cid <= 1255 or cid in (900, 901, 903, 904, 905, 906, 909, 929) or 920 <= cid <= 923
 
 
 def config_specs(prefix, defaults, sspec):
@@ -861,9 +858,6 @@ def main():
                     help="write every variant as '<vs|ps>_<HASH> <id>=<value>,...' (the constants that differ from the "
                          "shader's defaults, ids ascending): the banjo-nx installer's list. Metadata only (shader hashes "
                          "and numbers); each line is checked to give its key again from the GLSL")
-    ap.add_argument('--generic-with', action='append', default=[],
-                    help="theft4-nx (U8): ID=VALUE; with --generic, each shader declaring constant ID also gets its "
-                         "generic variant with that value (GTA IV: 925=63, its HDR targets' exponent bias)")
     ap.add_argument('--no-census-halves', action='store_true',
                     help='ssasr-nx (2026-11-30): leave out the off halves of A/B 306-315 (a base cache; a first run '
                          'records the keys the A/B asks for). Port 461: the default')
@@ -872,6 +866,12 @@ def main():
     ap.add_argument('--census-batch-off', action='store_true',
                     help='ssasr-nx (2026-12-01): with --no-census-halves, still the variant with the whole batch off (A/B '
                          '316: the off half of the measurement run)')
+    ap.add_argument('--generic-with', action='append', default=[],
+                    help="theft4-nx (U8): ID=VALUE; with --generic, each shader declaring constant ID also gets its "
+                         "generic variant with those values (GTA IV: 925=63 927=1, its HDR targets with E0)")
+    ap.add_argument('--drop', default='',
+                    help="pgr3-nx (2026-12-03): constant ids taken out of every pipeline's variants ('1350-1355,1404'): "
+                         "features the lists were recorded with that the shipped settings now leave off")
     ap.add_argument('--runtime-log', action='append', default=[],
                     help="a console's renut log: the run-time variants it names (base size and hash) are added")
     a = ap.parse_args()
@@ -888,11 +888,14 @@ def main():
         name = f'{prefix}_{h}.glsl'
         if name not in glsl_cache:
             p = os.path.join(a.glsl, name)
-            text = open(p, 'rb').read().decode('utf-8') if os.path.isfile(p) else None
+            raw = open(p, 'rb').read() if os.path.isfile(p) else None
+            text = raw.decode('utf-8') if raw is not None else None
             glsl_cache[name] = (text, spec_defaults(text)) if text is not None else None
             if text is not None:
                 st = os.stat(p)
-                signature[name] = f'{st.st_size}:{st.st_mtime_ns}'
+                # Port 722 (FNV-NX v1.1, its 6b932cf): the content's hash too. A tree copied or restored from an archive
+                # can give another GLSL the same size and time: its memo's keys were another text's (a wrong variant).
+                signature[name] = f'{st.st_size}:{st.st_mtime_ns}:{hashlib.sha256(raw).hexdigest()}'
         return glsl_cache[name]
 
     # The variant keys of earlier runs (FNV-1a of each variant's text in pure Python was most of a run's time): by the
@@ -987,6 +990,16 @@ def main():
                 if at + 1 < len(parts) and parts[at + 1].isdigit():
                     spec[FLAG_GS] = int(parts[at + 1])
             pipelines.append(((parts[1], parts[3]), spec))
+    # pgr3-nx (2026-12-03): --drop, the constants of features the shipped settings now leave off taken out of every
+    # pipeline (the lists were recorded with them on; the game asks for the variants without them).
+    if a.drop:
+        ids = set()
+        for part in a.drop.split(','):
+            lo, _, hi = part.partition('-')
+            ids.update(range(int(lo), int(hi or lo) + 1))
+        dropped = sum(1 for _, sp in pipelines if ids & sp.keys())
+        pipelines = [(h, {k: v for k, v in sp.items() if k not in ids}) for h, sp in pipelines]
+        print(f'deko3d_variant_cache: --drop {a.drop}: {dropped} of {len(pipelines)} pipelines had one of them')
     # banjo-nx (2026-11-22): --runtime-log alone is enough (a small cache of a level's misses, appended to the card's).
     if not pipelines and not a.generic and not a.runtime_log:
         sys.exit('deko3d_variant_cache: no pipelines (--list, --variants or --runtime-log)')
@@ -1039,10 +1052,10 @@ def main():
     # 2026-10-21 (banjo_deko3d_async_variants): every shader's generic variant, so no draw waits for a compile: plume
     # draws with it (the key's state constants left out: the bools, 900, 901, 903-906, 909) while the draw's own variant
     # compiles in the background.
-    # theft4-nx (2026-11-13, U8): --generic-with ID=VALUE: each shader's generic variant also with that constant, for the
-    # shaders that declare it. GTA IV's HDR targets give every pipeline drawing to them 925 = 63, which plume's generic
-    # keeps: a draw with a shader no list had yet (a new area) waited for that compile (94 of the 94 draw waits of the
-    # first three U8 runs, each with 925 = 63 alone).
+    # theft4-nx (2026-11-13, U8; A4 2026-12-13 with 927): --generic-with ID=VALUE: each shader's generic variant also
+    # with those constants, for the shaders that declare them. GTA IV's HDR targets give every pipeline drawing to them
+    # 925 = 63 and, with E0 (blur_renut_target_bias_rgb), 927 = 1, which plume's generic keeps: a draw with a shader no
+    # list had yet waited for that compile (C3b-A3 0-CAND: 83 of 83 draw waits were 925 = 63, 927 = 1).
     generic_with = {}
     for item in a.generic_with:
         k, _, v = item.partition('=')
@@ -1141,9 +1154,12 @@ def main():
             defines = ''.join(f'#define SPIRV_CROSS_CONSTANT_ID_{i} {v}u\n' for i, v in pairs)
             if defines != rest:
                 sys.exit(f'deko3d_variant_cache: --export-variants: unexpected defines for {stem}: {rest!r}')
-            glsl = open(os.path.join(a.glsl, stem + '.glsl'), encoding='utf-8').read()
-            if fnv1a64(variant_text(glsl, defines).encode('utf-8')) != key:
-                sys.exit(f'deko3d_variant_cache: --export-variants: {stem} {pairs} does not give {key:016X}')
+            # Port 722 (FNV-NX v1.1): the bytes as they are. The renderer hashes the packaged text verbatim; a text-mode
+            # read on Windows turned CRLF into LF and gave another key.
+            glsl = open(os.path.join(a.glsl, stem + '.glsl'), 'rb').read().decode('utf-8')
+            actual = fnv1a64(variant_text(glsl, defines).encode('utf-8'))
+            if actual != key:
+                sys.exit(f'deko3d_variant_cache: --export-variants: {stem} {pairs} gives {actual:016X}, not {key:016X}')
             lines_out.append(f'{stem} ' + ','.join(f'{i}={v}' for i, v in pairs))
         with open(a.export_variants, 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(lines_out) + '\n')

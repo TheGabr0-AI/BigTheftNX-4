@@ -1,10 +1,10 @@
 // Theft4-NX (U47, docs/switch-port/25, AN1): GTA IV's distant characters animated at a lower rate (the same characters,
 // the same animations; their poses advance in bigger steps).
 //
-// sub_823EBA98(director r3, entity r4, dt f1) is the one place where an entity's motion tree is prepared on the main
-// thread (sub_823EB150, sub_823E9790, sub_823E7EA8 with the frame's dt) and handed to RAGE's crmtScheduler
-// (sub_8272A508 -> sub_8272A088: a job {tree, dt, pre-callback, post-callback} for the T4 AnimWkr threads, 0x8272A710).
-// The main thread waits for a tree only if its job exists (sub_82729F08 scans the 256 slots: no job, no wait), so a
+// sub_82449550(director r3, entity r4, dt f1) is the one place where an entity's motion tree is prepared on the main
+// thread (sub_82448C08, sub_82447248, sub_82445A10 with the frame's dt) and handed to RAGE's crmtScheduler
+// (sub_82798998 -> sub_82798518: a job {tree, dt, pre-callback, post-callback} for the T4 AnimWkr threads, 0x82798BA0).
+// The main thread waits for a tree only if its job exists (sub_82798398 scans the 256 slots: no job, no wait), so a
 // call that is left out is a frame in which that entity's pose stays as it was. The next call that runs gets the dt
 // of every frame left out added to its own, so the animation keeps its speed (it moves in a step of two or three
 // frames instead of one).
@@ -231,7 +231,7 @@ void SampleCamera(const uint8_t* device) {
 
 }  // namespace theft4::anim_lod
 
-// The mid-asm hook at 0x823EBA98 (config/renut_hooks.toml): true leaves this call out.
+// The mid-asm hook at 0x82449550 (config/renut_hooks.toml): true leaves this call out.
 bool T4AnimLodSchedule(PPCRegister& r3, PPCRegister& r4, PPCRegister& f1) {
   using namespace theft4::anim_lod;
   (void)r3;

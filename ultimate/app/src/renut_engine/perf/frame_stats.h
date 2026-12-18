@@ -32,7 +32,7 @@ struct Snapshot {
 
 // Called by the renderer at each guest D3DDevice_Swap.
 void OnGameFrame();
-// theft4-nx (U45): how many times OnGameFrame has run (any thread may read it).
+// Port 593 (Theft4-NX U45): how many times OnGameFrame has run (any thread may read it).
 uint64_t GameFrames();
 
 // Called by the renderer when a frame's GPU time is known (a frame or two

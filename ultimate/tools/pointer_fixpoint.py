@@ -48,7 +48,7 @@ GEN = os.path.join(APP, 'generated')  # katamari-nx: one flat tree
 MANIFEST = os.path.join(APP, 'renut_manifest.toml')
 OVERRIDES = os.path.join(APP, 'overrides.toml')
 IMAGE_BASE = 0x82000000
-CODE_LO, CODE_HI = 0x82140000, 0x828AF6A8  # set from the generated tree in main()
+CODE_LO, CODE_HI = 0x82159F50, 0x8291EA20  # set from the generated tree in main()
 
 gc = {'__name__': 'gc'}
 exec(compile(open(os.path.join(TOOLS, 'gap_classify.py')).read(), 'gc', 'exec'), gc)
@@ -93,9 +93,9 @@ def read_gaps(scratch):
 def built_addresses(image, lo, hi):
     """Code addresses the code builds as constants: `lis rX,hi` followed (within 32 instructions, before rX is written
     again) by `addi rY,rX,lo` or `ori rY,rX,lo`. That is how a function pointer is passed as a callback or stored in
-    a table at run time; no data word holds it, so the plain pointer scan misses it (SA2's sub_829427B8: built at
-    0x82942810, the 2-minute recording stopped at its first call). katamari-nx: the window was 8 instructions and
-    missed sub_823700C8 (lis r9 at 0x8237068C, addi r3,r9,200 nine instructions later; the console stopped on its
+    a table at run time; no data word holds it, so the plain pointer scan misses it (SA2's sub_829B1FD0: built at
+    0x829B2028, the 2-minute recording stopped at its first call). katamari-nx: the window was 8 instructions and
+    missed sub_8241CC98 (lis r9 at 0x8237068C, addi r3,r9,200 nine instructions later; the console stopped on its
     first call). Yields (value, address of the addi/ori)."""
     for off in range(lo - IMAGE_BASE, hi - IMAGE_BASE - 3, 4):
         x = struct.unpack_from('>I', image, off)[0]
@@ -226,8 +226,8 @@ def owner_map():
 def shares_registered_tail(a, left, listing, starts):
     """True when the part of the listing past the gap is only code of functions that already exist and that the
     part inside the gap branches to: the generator split the function's tail off as a function of its own (often
-    the instruction after an early blr) and copies it back in as labels. SA2's vtable entry sub_825A5E18 (null
-    check, return E_POINTER) continues at the registered sub_825A5E2C; sub_8256F120 ends in 8 bdz to registered
+    the instruction after an early blr) and copies it back in as labels. SA2's vtable entry sub_825E5E78 (null
+    check, return E_POINTER) continues at the registered sub_825E5E8C; sub_825AA780 ends in 8 bdz to registered
     one-line functions."""
     inside = [(x, t) for x, t in listing if a <= x < a + left]
     outside = [x for x, t in listing if not a <= x < a + left]

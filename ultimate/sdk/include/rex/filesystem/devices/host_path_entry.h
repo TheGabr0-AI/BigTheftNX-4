@@ -105,6 +105,9 @@ class HostPathEntry : public Entry {
                                                    size_t length) override;
   void update() override;
   bool SetAttributes(uint64_t attributes) override;
+  // Port 548 (fnxf_xiii-2): the timestamps of an entry made from a quick listing, from the disk (once).
+  void LoadTimes() override;
+  void MarkTimesPending() { times_pending_ = true; }
   bool SetCreateTimestamp(uint64_t timestamp) override;
   bool SetAccessTimestamp(uint64_t timestamp) override;
   bool SetWriteTimestamp(uint64_t timestamp) override;

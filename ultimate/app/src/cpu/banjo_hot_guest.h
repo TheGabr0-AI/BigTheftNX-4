@@ -50,7 +50,7 @@ inline constexpr uint32_t kCountdownMask = (1u << kCountdownBits) - 1;
 
 struct Hook {
   // Fixed (the BANJO_HOT_HOOK line).
-  const char* name;  // "sub_8299E2E8"
+  const char* name;  // "sub_82A0ED68"
   const char* key;   // its cvar
   PPCFunc* orig;     // the recompiled function
   void (*native)(PPCContext&, uint8_t*);
@@ -116,7 +116,7 @@ void Report();
 // Report): the list's choice for the copy and its key, so the log can name a key set against what the build made.
 // Nothing on a call reads it. (Declared in both forms; only the in-place one defines records.)
 struct InPlaceCopy {
-  const char* name;  // "sub_8299E2E8"
+  const char* name;  // "sub_82A0ED68"
   const char* key;   // its cvar (defined, not read)
   bool on;           // the list's choice: false (`off` in the list) keeps the generated original
   bool bulk;         // a copy of the bulk list (localized_bulk.txt)

@@ -50,6 +50,16 @@ extern "C" const bool g_banjo_store_cards = true;
 #else
 extern "C" const bool g_banjo_store_cards = false;
 #endif
+// Port 655 (pgr4-nx's card groups, renut_card_groups): whether every card mark also zeroes its line's group, which the
+// groups need (a card zeroed alone would read as clean): the generated tree's macros say so (REX_CARD_GROUPS:
+// tools/store_cards.py of 2026-12-09 on, the views-only cards), and the hot copies' forms do unless
+// BLUR_CARD_RUN_ALL_PAGES. The Switch's only (rex/system/xmemory.h). A tree made before, or other card forms: off.
+#if defined(REX_CARD) && !defined(REX_STORE_CARDS_OFF) && defined(REX_CARD_GROUPS) && defined(REX_CARD_VIEWS_ONLY) && \
+    !defined(REX_NX_CENSUS_ON) && !defined(BLUR_CARD_RUN_ALL_PAGES) && defined(__SWITCH__)
+extern "C" const bool g_banjo_card_groups = true;
+#else
+extern "C" const bool g_banjo_card_groups = false;
+#endif
 
 #include "banjo_hot_guest.h"
 
@@ -128,9 +138,9 @@ REXCVAR_DEFINE_INT32(sasrt_test_vmx_fuzz, 0, "Banjo/Enhancements",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // blur-nx (2026-11-16, the user: "make it so you can turn off certain functions from the guard switch off"): the
 // functions whose hook the guard never switches off. It still compares them and logs a repeated difference (the first
-// few per hook), but the hook stays on. A list of guest addresses or names, comma separated ("8230AD50,822DA210" or
-// "sub_8230AD50"); empty: the guard as before.
-// ssasr-nx (2026-11-27, the race-start crash: the material cache's entry pool, sub_824619B0, found corrupt): copies whose
+// few per hook), but the hook stays on. A list of guest addresses or names, comma separated ("8221CB80,822DA210" or
+// "sub_8221CB80"); empty: the guard as before.
+// ssasr-nx (2026-11-27, the race-start crash: the material cache's entry pool, sub_82499898, found corrupt): copies whose
 // calls are watched (PC builds; the Switch build's copies are in place and never read it). Each guest thread's first
 // call is logged, and so is a call that begins while another guest thread is inside the same copy. The copy itself
 // runs as it does without the watch (its fast form). Comma-separated sub_ names; empty: none.
@@ -218,68 +228,68 @@ REXCVAR_DEFINE_BOOL(banjo_hand_xaudio_mix, true, "Banjo/Enhancements",
 
 // katamari-nx (2026-10-30): Beautiful Katamari's own hand-written natives (cpu/hot/banjo_hand_natives.h, the end).
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_copy, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's 4x4 matrix copy (sub_82759C98, the hottest guest function of "
+                    "Hand-written native of the game's 4x4 matrix copy (sub_827C83D8, the hottest guest function of "
                     "the PC profile): the 64 bytes moved as they are instead of sixteen float loads and stores. "
                     "Declines a signalling NaN and a forward overlap; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_multiply, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's two 4x4 matrix multiplies (sub_827598C0 in place, sub_82759780 "
+                    "Hand-written native of the game's two 4x4 matrix multiplies (sub_827C8000 in place, sub_827C7EC0 "
                     "with three operands): the same sixteen dot products on registers, each row loaded and stored once "
                     "instead of the emulated unaligned vector loads and byte-by-byte stores; every register the "
                     "original writes is written. Checked by the guards of the hooks that contain them")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_translation, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's translation-matrix builder (sub_82759D20): the 16 words "
+                    "Hand-written native of the game's translation-matrix builder (sub_827C8460): the 16 words "
                     "written at once. Declines a signalling NaN and an overlap; checked by the guards of its hooks")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_identity, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's identity-matrix builder (sub_827595D0): the 16 words written "
+                    "Hand-written native of the game's identity-matrix builder (sub_827C7D10): the 16 words written "
                     "at once; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_compare, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's matrix comparison within a tolerance (sub_82759A00): the same "
+                    "Hand-written native of the game's matrix comparison within a tolerance (sub_827C8140): the same "
                     "single-precision differences and compares in registers, the stack temporary written once; "
                     "checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_copy_words, true, "Katamari/Enhancements",
-                    "Hand-written native of the C runtime's word copy (sub_827E73A8): overlapping 16/8/4/2-byte moves "
+                    "Hand-written native of the C runtime's word copy (sub_82859A70): overlapping 16/8/4/2-byte moves "
                     "instead of byte and word loops; declines a forward overlap; checked by the guards of its hooks")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_string_hash, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's string hash (sub_8266AF60, Jenkins' one-at-a-time): the bytes "
+                    "Hand-written native of the game's string hash (sub_826BD8A0, Jenkins' one-at-a-time): the bytes "
                     "walked through a host pointer with the same 64-bit adds and 32-bit shifts; checked by the guards "
                     "of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_vec4_update, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's 4-float parameter set with change detection (sub_8271FAD0): "
+                    "Hand-written native of the game's 4-float parameter set with change detection (sub_8278BDC8): "
                     "the four compares and the writes in registers; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(katamari_hand_matrix_product, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's 4x4 matrix product r3 = r4 x r5 (sub_827596B0): the original's sixteen dot products on locals, one write of the result; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the game's 4x4 matrix product r3 = r4 x r5 (sub_827C7DF0): the original's sixteen dot products on locals, one write of the result; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_vector_set, true, "Katamari/Enhancements",
                     "Hand-written native of the game's four-vector and scale set (sub_8270FE40): sixteen words, the scale and the flag in three writes; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_sphere_box, true, "Katamari/Enhancements",
-                    "Hand-written native of the job threads' sphere test against a box (sub_82316A78): no flush-mode switch in the middle (scalar steps mode-free, vector steps checked for denormals), one write of the stack temporary; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the job threads' sphere test against a box (sub_82345F48): no flush-mode switch in the middle (scalar steps mode-free, vector steps checked for denormals), one write of the stack temporary; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_rotate_vectors, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's 3x3 rotation of N vectors (sub_8275A828): the matrix read once instead of for every vector; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the game's 3x3 rotation of N vectors (sub_827C8F68): the matrix read once instead of for every vector; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_transform_points, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's 4x4 point transform with the divide by w (sub_8275AA88): the separate-output path, one formula per point; the in-place path stays generated; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the game's 4x4 point transform with the divide by w (sub_827C91C8): the separate-output path, one formula per point; the in-place path stays generated; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_integrate, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's integration step of N bodies (sub_8276E3D8): the array's address read once instead of after every store; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the game's integration step of N bodies (sub_827F8BB0): the array's address read once instead of after every store; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_sine, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's sine (sub_824E97F0): the range reduction and the polynomial without the context and stack traffic, the stack temporaries written once; checked by the guards of the hooks that contain it")
+                    "Hand-written native of the game's sine (sub_82673F00): the range reduction and the polynomial without the context and stack traffic, the stack temporaries written once; checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
-// katamari-nx (2026-11-01, rc10, the user: "optimise these two sub_82277E70 and sub_822683D0 by hand").
+// katamari-nx (2026-11-01, rc10, the user: "optimise these two sub_822DDFE8 and sub_822683D0 by hand").
 REXCVAR_DEFINE_BOOL(katamari_hand_transform_chain, true, "Katamari/Enhancements",
-                    "Hand-written native of the objects' world transform (sub_82277E70): after its two real calls, "
+                    "Hand-written native of the objects' world transform (sub_822DDFE8): after its two real calls, "
                     "the matrix chain (copies, products, rotations, two translate calls) in registers instead of "
                     "through guest memory, every byte and register the original leaves; no guard can repeat it, so it "
                     "checks itself against the matrix natives in the original order (see the _verify key)")
@@ -287,7 +297,7 @@ REXCVAR_DEFINE_BOOL(katamari_hand_transform_chain, true, "Katamari/Enhancements"
 REXCVAR_DEFINE_BOOL(katamari_hand_transform_chain_verify, false, "Katamari/Enhancements",
                     "Check every call of katamari_hand_transform_chain against the matrix natives in the original's "
                     "order (slow). Off: the first 2000 calls of the run, then one in 256. A difference logs "
-                    "\"[hot] DIFFERENCE sub_82277E70\" and switches the register path off")
+                    "\"[hot] DIFFERENCE sub_822DDFE8\" and switches the register path off")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_box_test, true, "Katamari/Enhancements",
                     "Hand-written native of the visibility manager's box test (sub_82265C08, the hot loop of "
@@ -296,53 +306,53 @@ REXCVAR_DEFINE_BOOL(katamari_hand_box_test, true, "Katamari/Enhancements",
                     "the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(katamari_hand_translate_multiply, true, "Katamari/Enhancements",
-                    "Hand-written native of the game's translate-then-multiply (sub_8223A970): the matrix copy, the "
+                    "Hand-written native of the game's translate-then-multiply (sub_822F6B60): the matrix copy, the "
                     "translation matrix and the product in registers, the frame's bytes as the original leaves them; "
                     "checked by the guards of the hooks that contain it")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // Theft4-NX (U18 MAX, 2026-11-17): GTA IV's reverb (cpu/hot/gta4_reverb_native.inc, tools/ultimate/gen_reverb_native.py).
 REXCVAR_DEFINE_BOOL(gta4_hand_reverb, true, "Theft4/Enhancements",
-                    "Hand-written native of GTA IV's reverb (sub_828C6740: 8 comb and 4 allpass filters, the audio "
+                    "Hand-written native of GTA IV's reverb (sub_82935BD0: 8 comb and 4 allpass filters, the audio "
                     "mixer thread's 15.5 % on the console): the copy's statements with the two loop nests' tables, "
                     "ring indices and filter states in registers and no divide per sample; the same vector operations in "
                     "the same order (bit-identical), every register the original writes back; checked by the guard of "
                     "its hook")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(gta4_hand_biquad, true, "Theft4/Enhancements",
-                    "Hand-written native of GTA IV's audio filter (sub_828C2D28, two cascaded biquad pairs over a "
+                    "Hand-written native of GTA IV's audio filter (sub_829321A0, two cascaded biquad pairs over a "
                     "channel's 256 samples; the audio mixer thread's 16 % of a core in the street on the console): the "
                     "copy's own statements in the same order with the coefficients and states in locals instead of guest "
                     "stack slots (tools/ultimate/gen_biquad_native.py); the states written back at the loop's end. Exact "
                     "by construction; the guard compares it (hand.txt exact=). false: the copy")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(gta4_hand_limiter, true, "Theft4/Enhancements",
-                    "Hand-written native of GTA IV's look-ahead limiter (sub_828C5A58, the audio mixer thread's 12.1 % "
+                    "Hand-written native of GTA IV's look-ahead limiter (sub_82934F00, the audio mixer thread's 12.1 % "
                     "on the console): each sample's 21-sample window peak as the largest of the gathered words instead "
                     "of 21 fabs / fsubs / fsel (the same value: the maximum, for values that are not NaN; a channel with "
                     "a NaN and every channel's last sample run the original statements). The guard cannot compare this "
                     "function (real calls before its loop): see gta4_hand_limiter_verify")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(gta4_hand_rage_slots, true, "Theft4/Enhancements",
-                    "U25: hand-written native of GTA IV's RAGE voice-slot pass (sub_82896E28, 10.9 % of the RageAudio "
-                    "thread in U24): with one active listener slot, sub_828A0A38 on the voice in place, no 224-byte copies "
+                    "U25: hand-written native of GTA IV's RAGE voice-slot pass (sub_82905A20, 10.9 % of the RageAudio "
+                    "thread in U24): with one active listener slot, sub_82914758 on the voice in place, no 224-byte copies "
                     "in and out and no dead field copy (cpu/hot/gta4_rage_natives.h; gta4_hand_rage_slots_verify checks it)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(gta4_hand_lzx, true, "Theft4/Enhancements",
-                    "U46: GTA IV's streaming LZX decoder (sub_829B0E80, RAGE's pgStreamer workers) in native code "
+                    "U46: GTA IV's streaming LZX decoder (sub_82A21BF0, RAGE's pgStreamer workers) in native code "
                     "(libmspack's persistent decoder; cpu/gta4_lzx_native.cpp): it first decodes beside the game's own "
                     "and compares (gta4_hand_lzx_verify_frames), then alone; a difference turns it off for good")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(gta4_hand_limiter_verify, false, "Theft4/Enhancements",
                     "Check every sample of gta4_hand_limiter against the original statements' arithmetic (REX_FSUBS "
-                    "and the fsel test in the original's order). A difference logs \"[hot] DIFFERENCE sub_828C5A58\", "
+                    "and the fsel test in the original's order). A difference logs \"[hot] DIFFERENCE sub_82934F00\", "
                     "keeps the reference value and switches the native's fast path off. A PC verification key")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Theft4-NX (U31): tools/localize_native.py's merged unaligned vector loads (banjo_hand_natives.h, MergedLoadCheck).
 REXCVAR_DEFINE_BOOL(theft4_merged_loads_verify, false, "Theft4/Enhancements",
                     "Test (PC): every merged lvlx / lvrx / vor load of the copies also runs the original's two loads at "
                     "the same addresses and compares the three vectors (the guard cannot compare a copy that reaches a "
-                    "call outside it, as sub_8294E390). A difference logs \"[hot] DIFFERENCE merged load\"; a count "
+                    "call outside it, as sub_829BF170). A difference logs \"[hot] DIFFERENCE merged load\"; a count "
                     "line at each power of two and every 2^22 checks. Compiled out on the Switch")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
@@ -402,7 +412,7 @@ bool VerifyKey() {
 void Mismatch(uint32_t n, uint64_t fast, uint64_t ref) {
   static std::atomic<uint32_t> logged{0};
   if (logged.fetch_add(1, std::memory_order_relaxed) < 16)
-    REXLOG_WARN("[hot] DIFFERENCE sub_828C5A58 sample {}: native peak {:016X}, original {:016X}; the fast path is "
+    REXLOG_WARN("[hot] DIFFERENCE sub_82934F00 sample {}: native peak {:016X}, original {:016X}; the fast path is "
                 "switched off", n, fast, ref);
   g_off = true;
 }

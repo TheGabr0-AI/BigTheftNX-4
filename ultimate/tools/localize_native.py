@@ -51,7 +51,7 @@ made the same way; one the tool refuses is left out and named in the output. The
 spread over app/generated/hot/banjo_hot_bulk_<k>.inc by the size of their headers, each compiled by its own
 app/src/cpu/banjo_hot_shard_<k>.cpp, so the copies compile in parallel. One master key, banjo_cpu_native_bulk,
 switches them all (each also has its own key).
-  python tools/localize_native.py --survey sub_82949790 [more ...]         what a copy of each would look like
+  python tools/localize_native.py --survey sub_829B8FC8 [more ...]         what a copy of each would look like
 """
 import argparse
 import glob
@@ -215,7 +215,7 @@ INDEX_FORMAT = 12  # raise when summarise() changes: the cached index is rebuilt
 # 2026-11-13, cycle 2's PC guard runs: OFF unless BLUR_LOCALIZE_PROMOTED_MEMBERS=1. With it on, guarded boots hung
 # before boot.pak in 6 of 8 runs (all 203 copies it changed switched off at run time: 2 of 2 booted; a bisect was misled
 # by the hang being random), and the light guard found copies of promoted targets writing back r12 where the original
-# leaves it (sub_82507988, sub_825087A0; harmless by the calling convention, but the guard turns them off). Not
+# leaves it (sub_82651FF0, sub_82652E20; harmless by the calling convention, but the guard turns them off). Not
 # verifiable as it stands: parked.
 PROMOTED_MEMBERS = os.environ.get('BLUR_LOCALIZE_PROMOTED_MEMBERS', '0') == '1'
 # blur-nx (2026-11-17, #232): the non-volatile registers of the Xbox 360's PowerPC ABI (r14-r31, f14-f31, the VMX
@@ -672,7 +672,7 @@ def hand_entries(path=HAND):
             continue
         parts = line.split()
         name = parts[0] if not re.fullmatch(r'[0-9A-Fa-f]{8}', parts[0]) else 'sub_' + parts[0].upper()
-        entry = {'id': identifier(name), 'exact': set(), 'calls': []}
+        entry = {'id': identifier(name), 'exact': set(), 'calls': [], 'name': name}
         for part in parts[1:]:
             key, _, value = part.partition('=')
             if key == 'exact':
@@ -691,6 +691,10 @@ def hand_entries(path=HAND):
                 # natives measured nothing on its console (rc4 against rc5, per unit of work): see its notes.
                 entry['inexact'] = True
                 entry['prefetch'] = True
+            elif key == 'verify':
+                # BigTheftNX-4 (C4, GFX-NATIVE20): the native's verify key runs the original's statements (o_) and the
+                # native in logged form and compares them: its Calls_ struct also gets Original (gta4_gfx_natives.h).
+                entry['verify'] = True
             elif key == 'calls':
                 # blur-nx (2026-11-16, the 15 ms batch): a native that calls guest functions (see calls_struct).
                 entry['calls'] = ['sub_' + c.upper() if re.fullmatch(r'[0-9A-Fa-f]{8}', c) else c
@@ -704,7 +708,7 @@ def hand_entries(path=HAND):
 def native_call(entry):
     """The call of a hand-written native: `::banjo::hand::n_<id>::Native` with, for one that calls guest functions
     (hand.txt calls=), the header's struct of those calls as its first template argument."""
-    if entry.get('calls'):
+    if entry.get('calls') or entry.get('verify'):
         return '::banjo::hand::n_%s::Native<Calls_%s>' % (entry['id'], entry['id'])
     return '::banjo::hand::n_%s::Native' % entry['id']
 
@@ -727,6 +731,16 @@ def calls_struct(entry, member_set, externs, hand, refs=()):
             lines.append('  template <class S, class... R>')
             lines.append('  [[gnu::always_inline]] static inline void %s(PPCContext& __restrict ctx, uint8_t* base, '
                          'S& s, R&... r) { f_%s(ctx, base, s, r...); }' % (c, c))
+            if entry.get('verify'):
+                # C4 (GFX-NATIVE20): the same member called as a plain copy, its registers from the context and back
+                # into it (what a member without references does), for a native that holds no guest register.
+                regs = refs[c]
+                pre = ''.join(f'{type_of(r)} t_{r} = ctx.{r}; ' for r in regs)
+                post = ''.join(f'ctx.{r} = t_{r}; ' for r in regs)
+                lines.append('  template <class S>')
+                lines.append('  [[gnu::always_inline]] static inline void %s(PPCContext& __restrict ctx, uint8_t* base, '
+                             'S& s) { %sf_%s(ctx, base, s%s); %s}'
+                             % (c, pre, c, ''.join(', t_' + r for r in regs), post))
             continue
         lines.append('  template <class S>')
         if c in member_set and c in hand:
@@ -742,6 +756,10 @@ def calls_struct(entry, member_set, externs, hand, refs=()):
             # The generated function by its global name: inside the struct the bare name is the member itself.
             lines.append('  [[gnu::always_inline]] static inline void %s(PPCContext& __restrict ctx, uint8_t* base, '
                          'S& s) { if (s.Open()) return; ::%s(ctx, base); }' % (c, c))
+    if entry.get('verify'):
+        # C4 (GFX-NATIVE20): the original statements, for the native's verify key (logged form only).
+        lines.append('  static inline void Original(PPCContext& __restrict ctx, uint8_t* base, ::banjo::hot::Logged& s) '
+                     '{ o_%s(ctx, base, s); }' % entry['name'])
     lines.append('};')
     return lines
 
@@ -775,7 +793,7 @@ def strip_windows_only(text):
     """blur-nx (2026-11-13, M-28 of docs/cpu-moonshots-50-1113.md): the text without its Windows-only branches (#if
     defined(_WIN32) / #ifdef _WIN32 up to the matching #else, #elif or #endif; an #else branch is kept, the Switch
     compiles it). Code the Switch never compiles hooks nothing there. In Blur only blur_write_watch.cpp/.h has such
-    branches naming guest addresses: a PC diagnostic that wraps sub_8216AE98, sub_8216CA28 and sub_8256D6D8 through the
+    branches naming guest addresses: a PC diagnostic that wraps sub_821924D8, sub_82194058 and sub_825A8D88 through the
     indirect-call table (SetFunction) and calls their __imp__ originals, which a copy leaves as they are; it kept those
     three out of the copies (0.1-0.2 ms a frame)."""
     out, skip_depth, depth = [], None, 0
@@ -845,8 +863,8 @@ class Hooks:
             # registers the generator keeps in ctx, not hooks: a copy loads what it mentions from ctx at its entry, hands
             # a callee what it reads and writes back what the whole-program liveness says its callers read, so those
             # functions are copies like any other (the guard compares them). Before, they could not be copies: six of
-            # the game thread's hottest generated functions in the console race loadsA (sub_82644CF8 0.20 ms a frame,
-            # 82576FF0, 82466D20, 8245AB00, 826278B0, 8246CC88) were refused as "replaced by an app hook".
+            # the game thread's hottest generated functions in the console race loadsA (sub_825FCFC8 0.20 ms a frame,
+            # 825B28E0, 8249EBE8, 82492994, 8264D3D0, 824A4C20) were refused as "replaced by an app hook".
             # SSASR_COPIES_ARRAYS_AS_HOOKS=1: as before.
             if toml and os.environ.get('SSASR_COPIES_ARRAYS_AS_HOOKS', '0') != '1':
                 for key in ('non_volatile_as_local_exclude', 'non_argument_as_local_keep', 'non_volatile_as_local_keep'):
@@ -1248,11 +1266,11 @@ def identifier(name):
 # tools/vec_unaligned_stores.py writes stvlx / stvrx as REX_STVLX / REX_STVRX (one helper call each, not a REX_STORE_
 # form). banjo-nx (2026-10-22): the logged forms record the bytes they cover (stvlx: ea up to the next 16-byte
 # boundary; stvrx: from the boundary below ea up to ea, nothing when ea is aligned). Before, the guard neither rolled
-# them back nor compared them: a guarded call made those stores four times, and sub_82226330's guard (bulk copies,
+# them back nor compared them: a guarded call made those stores four times, and sub_821DB248's guard (bulk copies,
 # emulator) reported a difference that repeated (its first callee writes a matrix with them). The Fast form keeps the
 # helper: its Note is a constant true.
 # banjo-nx (2026-10-23): with the store-card form too (REX_STVLX_C / REX_STVRX_C): without it the logged forms missed
-# them again and sub_82226330's guard reported its old difference (batch 5's emulator run).
+# them again and sub_821DB248's guard reported its old difference (batch 5's emulator run).
 VEC_LR = re.compile(r'^(\t+)REX_STV([LR])X(_C)?\(ea, ([\w.\[\]]+)\);$')
 
 
@@ -1369,7 +1387,7 @@ def merge_vector_stores(text):
 
 
 # Theft4-NX (U31, 2026-11-24): the game's unaligned vector load, lvlx vA at e1, lvrx vB at e2, vor vC of the two (the
-# 360 idiom; the copy of sub_8294E390, 28.7 % of the task workers' samples in the U26 street profiles, makes one per
+# 360 idiom; the copy of sub_829BF170, 28.7 % of the task workers' samples in the U26 street profiles, makes one per
 # vertex of its support search). The generated statements make each half from an aligned 16-byte load and a table
 # shuffle, the right half behind a branch. When e2 == e1 + 16 at run time, vA | vB is the 16 bytes at e1, vA those
 # bytes with the last (e1 & 15) guest bytes zeroed and vB the complement; in the copies' running form (f_*) all three
@@ -1395,7 +1413,7 @@ ML_UNSAFE = ('REX_RAW_ADDR', 'STORE', 'REX_ST', 'Note', 'Stopped', 'sub_', 'retu
 ML_GAP = 6  # other statements allowed between two of the three
 # Theft4-NX (U32): the lvrx's offset register a function sets once to 16 (the PowerPC compiler's `li rN,16` kept in a
 # non-volatile register), GCC still tested every merged load (U31 ELF: `cbnz` and two taken branches a vertex in
-# sub_8294E390): the written test is then only Straight.
+# sub_829BF170): the written test is then only Straight.
 ML_CONST16 = re.compile(r'^\t(r\d+)\.s64 = 16;$', re.M)
 ML_FIRST_FLOW = re.compile(r'^\w+:$|\bgoto\b', re.M)
 
@@ -1650,8 +1668,8 @@ def localize(index, hooks, reach, root, what, opts, out_dir, quiet=False, hand=N
                 # (2026-10-30 evening): what the callee may change is loaded back after EITHER path. banjo-nx's
                 # natives write no register (the load-back was only on the declined path), but Katamari's write the
                 # registers their originals write back (hand.txt exact=: the hash and the comparison return r3), and
-                # a caller that read r3 after an inlined native that ran got its own stale r3 (sub_82737F80 and
-                # sub_8271F9C0 took the other branch; the first diet PC run crashed after them).
+                # a caller that read r3 after an inlined native that ran got its own stale r3 (sub_827A6478 and
+                # sub_8278BCB8 took the other branch; the first diet PC run crashed after them).
                 return ('{ ' + before + CARD_FLUSH + 'if (!%s(ctx, base, s)) { f_%s(ctx, base, s); '
                         'if (s.Stopped()) return; } else if (s.Stopped()) return;%s }' % (native_call(hand[b]), b, after))
             # blur-nx (2026-11-16, the 15 ms batch, CG-11 of docs/codegen-ideas-3.md): the pending card run is flushed
@@ -1922,7 +1940,7 @@ def localize(index, hooks, reach, root, what, opts, out_dir, quiet=False, hand=N
     def tree_written(m):
         """ssasr-nx (2026-11-26): what m and everything it calls write. A native stands in for m's whole call tree
         unless it calls guest functions itself (hand.txt calls=), so the registers its callees leave are the
-        original's too (this game's memcpy: its 128-byte misaligned helper sub_82171AE0 leaves v1-v9, which the
+        original's too (this game's memcpy: its 128-byte misaligned helper sub_82198238 leaves v1-v9, which the
         native does not reproduce; the guard compared them and stopped the native at its first such call)."""
         if hand[m].get('calls'):
             return set(funcs[m]['written'])
@@ -1950,9 +1968,12 @@ def localize(index, hooks, reach, root, what, opts, out_dir, quiet=False, hand=N
     entry = (f'if (!{native_call(hand[root])}(ctx, base, s)) f_{root}(ctx, base, s);'
              if root in hand else f'f_{root}(ctx, base, s);')
     # blur-nx (2026-11-16): the guest calls of the natives that make any (hand.txt calls=), after the declarations.
-    for m in hand_members:
-        if hand[m].get('calls'):
-            declarations.extend([''] + calls_struct(hand[m], member_set, externs, hand, member_refs))
+    with_struct = [m for m in hand_members if hand[m].get('calls') or hand[m].get('verify')]
+    if len(with_struct) > 1:
+        # C4 (GFX-NATIVE20): a struct names the struct of a callee with its own native: all declared first.
+        declarations.extend([''] + ['struct Calls_%s;' % hand[m]['id'] for m in with_struct])
+    for m in with_struct:
+        declarations.extend([''] + calls_struct(hand[m], member_set, externs, hand, member_refs))
     hand_note = ('' if not hand_members else
                  '\n// Hand-written natives in front of their copies (app/src/cpu/hot/banjo_hand_natives.h): '
                  + ', '.join(hand_members) + '.\n// Registers the guard does not compare for this hook (they leave '

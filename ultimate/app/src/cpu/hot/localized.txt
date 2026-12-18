@@ -1,12 +1,34 @@
 # Theft4-NX (GTA IV): the localized native copies (tools/localize_native.py --list; the base's method,
 # docs/hand-and-machine-optimising-guide.md section 2). A line is "<address> [options] <what>". From U10 (2026-11-14):
 # the console profiles U9-G0 and U8-B (docs/switch-port/20, section 2.16).
-8216DBB0 XAudio ramped channel mix (hand-written native, hand.txt); mixer thread, G0 26.3 %
-828C6740 GTA IV reverb (hand-written native, hand.txt: gta4_reverb_native.inc); mixer thread, U18-1 B0 15.5 %
-828C5A58 GTA IV look-ahead limiter (hand-written native, hand.txt: gta4_limiter_native.inc); mixer thread, U18-1 B0 12.1 %
-828C2D28 GTA IV audio filter, two biquad pairs (hand-written native, hand.txt: gta4_biquad_native.inc); mixer thread, U18 MAX-A street 16.3 % of a core
-828C7848 GTA IV multichannel biquad (U22 inexact native, hand.txt: gta4_filter_mc); mixer thread, U20 street 5.9 %
-828C3AA0 GTA IV waveshaper (U22 inexact native, hand.txt: gta4_shaper); mixer thread, U20 street 2.2 %
-82188C28 XAudio 16-bit resampler (U22 inexact native, hand.txt: gta4_resampler); mixer thread, U20 street 8.9 % with 82185E38
-82896E28 GTA IV RAGE voice-slot pass (U25 hand native, hand.txt: rage_slots); RageAudio thread, U24 street 10.9 %
-829B0E80 GTA IV streaming LZX decoder (U46 hand native, hand.txt: gta4_lzx; cpu/gta4_lzx_native.cpp); pgStreamer workers, loading bursts 40 % of a core (U44 s2)
+82199BC8 XAudio ramped channel mix (hand-written native, hand.txt); mixer thread, G0 26.3 %
+82935BD0 GTA IV reverb (hand-written native, hand.txt: gta4_reverb_native.inc); mixer thread, U18-1 B0 15.5 %
+82934F00 GTA IV look-ahead limiter (hand-written native, hand.txt: gta4_limiter_native.inc); mixer thread, U18-1 B0 12.1 %
+829321A0 GTA IV audio filter, two biquad pairs (hand-written native, hand.txt: gta4_biquad_native.inc); mixer thread, U18 MAX-A street 16.3 % of a core
+82936CE0 GTA IV multichannel biquad (U22 inexact native, hand.txt: gta4_filter_mc); mixer thread, U20 street 5.9 %
+82932F20 GTA IV waveshaper (U22 inexact native, hand.txt: gta4_shaper); mixer thread, U20 street 2.2 %
+821B0310 XAudio 16-bit resampler (U22 inexact native, hand.txt: gta4_resampler); mixer thread, U20 street 8.9 % with 821AD520
+82905A20 GTA IV RAGE voice-slot pass (U25 hand native, hand.txt: rage_slots); RageAudio thread, U24 street 10.9 %
+82A21BF0 GTA IV streaming LZX decoder (U46 hand native, hand.txt: gta4_lzx; cpu/gta4_lzx_native.cpp); pgStreamer workers, loading bursts 40 % of a core (U44 s2)
+828CC1A0 GTA IV a model's draw of one bucket (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828CC1A0); T4 Render, A4 PROF 2.6 %
+828D41A8 GTA IV a model's drawable list for one bucket (C4 GFX-NATIVE20, hand.txt: gfx_828D41A8); T4 Render, A4 PROF 3.5 %
+828C8588 GTA IV effect variable value + device setter (C4 GFX-NATIVE20, hand.txt: gfx_828C8588); T4 Render, A4 PROF 1.5 %
+82A44B78 XDK D3DDevice_SetTexture (C4 GFX-NATIVE20, hand.txt: gfx_82A44B78); T4 Render, A4 PROF 1.9 %
+828E0048 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828E0048); a texture stage's sampler: texture + 12 sampler states (cached), A4 PROF 41 samples (4.1 %)
+828C8DB0 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828C8DB0); an effect pass's texture bindings (trampoline 828E01B8 folded), A4 PROF 25 samples
+828C8E80 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828C8E80); an effect pass's texture bindings, second form (trampoline 828E02B0 folded), A4 PROF 14 samples
+828E7000 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828E7000); a geometry's draw (instance stream, LOD index buffer), A4 PROF 42 samples (4.2 %)
+828BFC00 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828BFC00); the draw: declaration, streams, indices, DrawIndexedPrimitive
+828C6620 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828C6620); a shader's passes, A4 PROF 29 samples (2.9 %)
+828BD250 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828BD250); SetWorldMatrix (raw 16-byte rows, no byte reversal)
+828C42F0 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828C42F0); a group's geometry draw by its vtable +8
+828CC298 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828CC298); a model's draw of one bucket with bone matrices (host vector product), A4 PROF 44 samples (4.4 %)
+828D4268 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828D4268); a model's drawable list with bone matrices, A4 PROF 29 samples (2.9 %)
+828C4310 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828C4310); a group's skinned geometry draw by its vtable +12
+828E0348 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828E0348); an effect variable's own value bound to its sampler
+828E0360 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828E0360); an effect variable's own value bound to its sampler, second form
+828DFF00 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828DFF00); an effect made current (cached)
+828DFF28 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828DFF28); an effect made current (cached), second form
+828BEA58 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828BEA58); a vertex stream set
+828BEAA8 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828BEAA8); a vertex stream reset
+828E57B0 GTA IV render thread (C4 GFX-NATIVE20 hand native, hand.txt: gfx_828E57B0); a skinned model's bone palette (no memcpy call per bone), A4 PROF 9 samples

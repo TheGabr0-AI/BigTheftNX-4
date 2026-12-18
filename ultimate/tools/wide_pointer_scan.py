@@ -3,7 +3,7 @@
 through a pointer but are not function starts.
 
   1. every `lis` + `addi` / `ori` pair inside a function, with no instruction window (tools/pointer_fixpoint.py looks 32
-     instructions ahead; this game's comparator 0x82306978 had its `lis` further away);
+     instructions ahead; this game's comparator 0x82320EF0 had its `lis` further away);
   2. every aligned data word outside the code that points into the code;
   3. vcall-thunk shapes with any registers (`lwz rA,0(r3); lwz rB,N(rA); mtctr rB; bctr`).
 
@@ -29,7 +29,7 @@ BASE = 0x82000000
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', default=os.path.join(ROOT, 'out', 'renut_image.bin'))
-    ap.add_argument('--code', default='820F0000:82458B7C')
+    ap.add_argument('--code', default='820F0000:82490A04')
     ap.add_argument('--all', action='store_true', help='also the BODY hits')
     a = ap.parse_args()
     img = open(a.image, 'rb').read()

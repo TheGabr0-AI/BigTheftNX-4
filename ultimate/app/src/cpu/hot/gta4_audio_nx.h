@@ -15,17 +15,17 @@
 //     gta4_anx_state_floor (1e-6 = -120 dB; a 16-bit output's last bit is 3e-5).
 //
 // The natives (the PowerPC read from the generated code's listing, tools/renut-gta4/asm.py; docs/switch-port/23):
-//   1. 8216DBB0 XAudio channel mix:   a route whose gain ramp stays under the floor is not mixed (mix_floor);
+//   1. 82199BC8 XAudio channel mix:   a route whose gain ramp stays under the floor is not mixed (mix_floor);
 //   2.                                 a silent source row is not mixed (mix_silent);
-//   3. 828C2D28 voice filter (2 biquad pairs): a silent row whose filter states are under the floor: states zeroed,
+//   3. 829321A0 voice filter (2 biquad pairs): a silent row whose filter states are under the floor: states zeroed,
 //      nothing computed (filter_silent);
-//   4. 828C7848 multichannel biquad:  four channels a vector (NEON lanes) instead of one serial chain each (mc);
+//   4. 82936CE0 multichannel biquad:  four channels a vector (NEON lanes) instead of one serial chain each (mc);
 //   5.                                 a silent channel with its states under the floor is skipped (filter_silent);
-//   6. 828C3AA0 waveshaper:            the table form natively (shaper);
+//   6. 82932F20 waveshaper:            the table form natively (shaper);
 //   7.                                 a silent row: one constant (shaper + filter_silent);
-//   8. 828C6740 reverb:                skipped while its input is silent and its output has stayed under the floor
+//   8. 82935BD0 reverb:                skipped while its input is silent and its output has stayed under the floor
 //                                      for gta4_anx_reverb_idle frames in a row (its tail has died away);
-//   9. 82188C28 16-bit resampler:      the samples gathered and interpolated four lanes wide (resampler).
+//   9. 821B0310 16-bit resampler:      the samples gathered and interpolated four lanes wide (resampler).
 // (10. is not code: audio_speaker_config = 1, the game's own stereo mix instead of 5.1 folded by the port.)
 #pragma once
 
@@ -64,7 +64,7 @@ using ::theft4::anx::Tune;
   std::memcpy(&d, &v, 8);
   return d;
 }
-// The audio buffer object's descriptor (sub_82168520: the header 8 bytes before it): its channel count (the byte at
+// The audio buffer object's descriptor (sub_8218FB98: the header 8 bytes before it): its channel count (the byte at
 // header + 21) and its sample rows (the word at header + 28; 1024 bytes a channel). false: no buffer.
 [[gnu::always_inline]] inline bool Buffer(uint8_t* base, uint32_t buffer, uint32_t& channels, uint32_t& rows) {
   if (buffer < 8u || buffer > 0xFFFFF000u) return false;
@@ -78,7 +78,7 @@ using ::theft4::anx::Tune;
 }  // namespace anx_detail
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 3. sub_828C2D28 (the voice filter, gta4_biquad_native.inc's exact native in namespace exact): r3 the filter, r4 the
+// 3. sub_829321A0 (the voice filter, gta4_biquad_native.inc's exact native in namespace exact): r3 the filter, r4 the
 // buffer, one channel of 256 samples in place. The low-pass pair is on when +80 < 23900, the high-pass pair when +76 is
 // not 0; their states are +24..+36 and +60..+72 (zeroed first when +100 / +101 is set); +88 / +84 hold the frequencies
 // the coefficients were made for. The shortcut: no coefficient to make again (+88 == +80, +84 == +76), the row silent
@@ -89,12 +89,12 @@ namespace n_rage_biquad {
 // U23 (gta4_anx_voice_filter): the same preconditions (coefficients up to date), the row neither overlapping the filter
 // nor silent-skipped: the active stages through theft4::anx::VoiceFilterRow (a NEON pipeline, one lane a stage), then
 // what the original's epilogue writes: the eight states flushed (+24..+36, +60..+72; an inactive pair's as they were),
-// +100 / +101 the pairs' "off" flags, r3 = 0. A pair whose flag (+100 / +101) is set starts from f31's 0 (0x82000BFC).
+// +100 / +101 the pairs' "off" flags, r3 = 0. A pair whose flag (+100 / +101) is set starts from f31's 0 (0x82000A34).
 template <class S>
 inline bool VoicePipeline(PPCContext& __restrict ctx, uint8_t* base, uint32_t self, uint32_t rows, bool lpf, bool hpf) {
   using namespace anx_detail;
   if (uint64_t(rows) < uint64_t(self) + 104u && uint64_t(self) < uint64_t(rows) + 1024u) return false;
-  const float zero = LF(base, 0x82000BFCu);
+  const float zero = LF(base, 0x82000A34u);
   float lp[4], hp[4];
   for (uint32_t k = 0; k < 4; ++k) {
     lp[k] = LF(base, self + 24 + 4 * k);
@@ -240,7 +240,7 @@ inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
 }  // namespace n_rage_biquad
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 8. sub_828C6740 (the reverb, gta4_reverb_native.inc's exact native): r3 the reverb, r4 the buffer, the channels of
+// 8. sub_82935BD0 (the reverb, gta4_reverb_native.inc's exact native): r3 the reverb, r4 the buffer, the channels of
 // mask +78 in place (out = in * dry + the comb / allpass network's output). Each reverb gets a count of the frames in a
 // row whose every enabled channel came out under the floor; once it reaches gta4_anx_reverb_idle (the longest comb is
 // 1616 samples: 8 frames of 256 hold its whole ring) a frame whose enabled channels are all silent is not computed: the
@@ -295,7 +295,7 @@ inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
 }  // namespace n_rage_reverb
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 4-5. sub_828C7848 (the multichannel biquad): r3 the filter, r4 the buffer. +68 set: nothing (r3 = 0). The channels of
+// 4-5. sub_82936CE0 (the multichannel biquad): r3 the filter, r4 the buffer. +68 set: nothing (r3 = 0). The channels of
 // mask +74 (of the buffer's count), each with its states at word j of the arrays +32, +36 (stage 1) and +40, +44
 // (stage 2), j counting the enabled channels; coefficients +12..+28 (b0 b1 b2 a1 a2), the output gain +60, +75 set: two
 // stages. The states are stored back flushed (a denormal as 0), stage 2's too when only one stage runs. Declines (the
@@ -386,9 +386,9 @@ inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
 }  // namespace n_gta4_filter_mc
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 6-7. sub_828C3AA0 (the waveshaper): r3 the shaper, r4 the buffer. +29 set: nothing (r3 = 0). The channels of mask +46,
-// row k at the buffer's rows + 1024 k. Its constants are the image's (read once, checked): lo 0x820AE4E0, lo_to
-// 0x820026C0 (double), hi 0x820AE500 (double), bias 0x82000A20, scale 0x820026C8. Declines: the curve form (+852 set
+// 6-7. sub_82932F20 (the waveshaper): r3 the shaper, r4 the buffer. +29 set: nothing (r3 = 0). The channels of mask +46,
+// row k at the buffer's rows + 1024 k. Its constants are the image's (read once, checked): lo 0x820BECF4, lo_to
+// 0x82009460 (double), hi 0x820BED18 (double), bias 0x82000D48, scale 0x82000D68. Declines: the curve form (+852 set
 // and +40 not 0: a guest function per sample), a table index that could leave the 201 words from +48.
 namespace n_gta4_shaper {
 template <class S>
@@ -413,11 +413,11 @@ inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   p.gain = LF(base, self + 32);
   p.mix = LF(base, self + 20);
   p.out_gain = LF(base, self + 36);
-  p.lo = LF(base, 0x820AE4E0u);
-  p.lo_to = LD(base, 0x820026C0u);
-  p.hi = LD(base, 0x820AE500u);
-  p.bias = LF(base, 0x82000A20u);
-  p.scale = LF(base, 0x820026C8u);
+  p.lo = LF(base, 0x820BECF4u);
+  p.lo_to = LD(base, 0x82009460u);
+  p.hi = LD(base, 0x820BED18u);
+  p.bias = LF(base, 0x82000D48u);
+  p.scale = LF(base, 0x82000D68u);
   p.table = ::banjo::hot::Raw(base, self + 48);
   p.last = 199;  // words +48 .. +848: index 199 and its neighbour 200
   const double top = (std::fmax(p.hi, double(p.lo)) + double(p.bias)) * double(p.scale);
@@ -436,22 +436,22 @@ inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
 }  // namespace n_gta4_shaper
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 9. sub_82188C28 (XAudio's 16-bit mono resampler): r3 the source (int16 at the voice's position), r5 the output floats,
+// 9. sub_821B0310 (XAudio's 16-bit mono resampler): r3 the source (int16 at the voice's position), r5 the output floats,
 // r6 the count, r7 the voice's resampler state. Its bookkeeping as the original's:
 //   +36 = +40 (the gain ramp's end becomes its start); gstep = (+40 - +36) / count (single);
 //   pos0 = trunc(+48 * 2^32), step = trunc(+44 * 2^32); blocks of 8 outputs, at least one (a do-while);
 //   the source pointer advanced by 2 * (pos >> 32) and pos kept in its low 32 bits;
 //   +8 = min((end - +0) / (2 * channels(+13)), +4); +28 = min((out_end - +20) / 4, +24);
-//   +48 = float(double(pos low 32 bits, by sub_829939A0's bits) * 2^-32); r3 and f1 as sub_829939A0 leaves them.
+//   +48 = float(double(pos low 32 bits, by sub_82A04550's bits) * 2^-32); r3 and f1 as sub_82A04550 leaves them.
 // The image's constants are checked once (2^32, 8.0, the lane tables {0,1,2,3} {4,5,6,7}, 2^-32): any other and the
 // native stays off.
 namespace anx_detail {
 inline int g_resampler_constants = 0;  // 0 not checked, 1 as expected, 2 not
 inline bool ResamplerConstants(uint8_t* base) {
   if (g_resampler_constants == 0) {
-    bool ok = LD(base, 0x820AE588u) == 4294967296.0 && LF(base, 0x820A79BCu) == 8.0f &&
-              LD(base, 0x820AE580u) == 1.0 / 4294967296.0;
-    for (uint32_t k = 0; k < 8; ++k) ok = ok && LF(base, 0x820AE480u + 4 * k) == float(k);
+    bool ok = LD(base, 0x820BEE08u) == 4294967296.0 && LF(base, 0x820B7AACu) == 8.0f &&
+              LD(base, 0x820BEE00u) == 1.0 / 4294967296.0;
+    for (uint32_t k = 0; k < 8; ++k) ok = ok && LF(base, 0x820BEC40u + 4 * k) == float(k);
     g_resampler_constants = ok ? 1 : 2;
   }
   return g_resampler_constants == 1;

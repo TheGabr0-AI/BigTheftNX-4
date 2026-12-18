@@ -772,9 +772,15 @@ u32 XamShowKeyboardUI_entry(u32 user_index, u32 flags, mapped_wstring default_te
   return result;
 }
 
+bool T4SaveDiagOn();  // Theft4-NX (C2, SV1): xam_content.cpp's t4_save_diag
+
 u32 XamShowDeviceSelectorUI_entry(u32 user_index, u32 content_type, u32 content_flags,
                                   u64 total_requested, mapped_u32 device_id_ptr,
                                   mapped_void overlapped) {
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamShowDeviceSelectorUI user {} type {:08X} flags {:08X} wants {} B ({}) -> device 1",
+                 uint32_t(user_index), uint32_t(content_type), uint32_t(content_flags), uint64_t(total_requested),
+                 overlapped ? "overlapped" : "direct");
   REXKRNL_DEBUG("XamShowDeviceSelectorUI({:08X}, {:08X}, {:08X}, {:016X}, {:08X}, {:08X})",
                 uint32_t(user_index), uint32_t(content_type), uint32_t(content_flags),
                 uint64_t(total_requested), device_id_ptr.guest_address(),

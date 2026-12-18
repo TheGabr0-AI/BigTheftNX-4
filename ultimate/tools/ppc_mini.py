@@ -5,7 +5,7 @@ condition fields an instruction writes. Vector and floating-point instructions a
 
   from ppc_mini import Image, decode
   img = Image('out/default_image.bin', 0x82000000)
-  ins = decode(img.word(0x82141714), 0x82141714)   # ins.op == 'bctr'
+  ins = decode(img.word(0x8215B664), 0x8215B664)   # ins.op == 'bctr'
 """
 import struct
 

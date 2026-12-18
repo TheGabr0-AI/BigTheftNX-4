@@ -6,7 +6,7 @@ The generator writes the element stores of a vector register as a store of the l
 A lane read with a run-time index makes the compiler store the whole register to the stack and load the lane back:
 on the A57 that load waits for the wider store (no store forwarding). REX_LANE_U32 / REX_LANE_U16 read both halves
 from the register and pick by the index's bits: the same value, no memory. Blur's console race of 2026-11-11: about a
-quarter of the samples of sub_8251E6F0, and in four more hot functions (docs/hand-natives-jq012.md).
+quarter of the samples of sub_8266FB98, and in four more hot functions (docs/hand-natives-jq012.md).
 Exact by construction (vec_lane.h; the app's forms self-check tests every index on the device). Runs before
 tools/localize_native.py, so the machine copies take the same form; the guard then compares two forms with the same
 helper, which is why the self-check exists. REX_VEC_LANE_MEMORY (compile time) gives the indexed reads back.

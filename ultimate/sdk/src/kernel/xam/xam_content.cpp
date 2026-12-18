@@ -9,6 +9,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <atomic>  // port 568
 #include <string>
 
 #include <rex/cvar.h>
@@ -24,12 +25,24 @@
 #include <rex/system/xtypes.h>
 
 REXCVAR_DEFINE_UINT32(license_mask, 0, "Kernel", "Set license mask for activated content");
+// Theft4-NX (C2, SV1; docs/POST_BETA2_TECHNICAL_AUDIT.md section 24): the save calls that log nothing at info (device
+// state, data and name, the device selector, flush, creator, thumbnails, delete), each with its arguments and result as a
+// "[save-diag]" line. C1's sleeps showed only enumerations: no create, so the game stopped before it. Logs only.
+REXCVAR_DEFINE_BOOL(t4_save_diag, false, "Theft4/C2",
+                    "C2 SV1: [save-diag] lines for the save calls that log nothing otherwise (device state/data/name, "
+                    "device selector, flush, creator, thumbnails, delete). Logs only. Read at start")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace rex {
 namespace kernel {
 namespace xam {
 using namespace rex::system;
 using namespace rex::system::xam;
+
+bool T4SaveDiagOn() {  // Theft4-NX (C2, SV1): also read by xam_content_device.cpp and xam_ui.cpp
+  static const bool on = REXCVAR_GET(t4_save_diag);
+  return on;
+}
 
 u32 XamContentGetLicenseMask_entry(mapped_u32 mask_ptr, mapped_void overlapped_ptr) {
   // Each bit in the mask represents a granted license. Available licenses
@@ -53,8 +66,13 @@ u32 XamContentResolve_entry(u32 user_index, mapped_void content_data_ptr, mapped
   // Result of buffer_ptr is sent to RtlInitAnsiString.
   // buffer_size is usually 260 (max path).
   // Games expect zero if resolve was successful.
-  assert_always();
-  REXKRNL_WARN("XamContentResolve unimplemented!");
+  // Port 568 (fnv-nx): no assert (a debug build stopped here; Fallout: New Vegas calls it for its DLC), the content
+  // named in the warning, the first 8 times.
+  static std::atomic<uint32_t> told{0};
+  if (told.fetch_add(1, std::memory_order_relaxed) < 8)
+    REXKRNL_WARN("XamContentResolve unimplemented (user {}, '{}', type {:08X}): not found", uint32_t(user_index),
+                 content_data ? content_data->file_name() : std::string("?"),
+                 content_data ? uint32_t(content_data->content_type.get()) : 0u);
   return X_ERROR_NOT_FOUND;
 }
 
@@ -286,6 +304,8 @@ u32 XamContentOpenFile_entry(u32 user_index, mapped_string root_name, mapped_str
 
 u32 XamContentFlush_entry(mapped_string root_name, mapped_void overlapped_ptr) {
   X_RESULT result = X_ERROR_SUCCESS;
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentFlush root '{}' -> {:08X}", root_name.value(), uint32_t(result));
   if (overlapped_ptr) {
     REX_KERNEL_STATE()->CompleteOverlappedImmediate(overlapped_ptr.guest_address(), result);
     return X_ERROR_IO_PENDING;
@@ -336,6 +356,9 @@ u32 XamContentGetCreator_entry(u32 user_index, mapped_void content_data_ptr,
   } else {
     result = X_ERROR_PATH_NOT_FOUND;
   }
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentGetCreator user {} type {:08X} -> {:08X} (exists {})", uint32_t(user_index),
+                 uint32_t(XContentType(content_data.content_type)), uint32_t(result), content_exists);
 
   if (overlapped_ptr) {
     REX_KERNEL_STATE()->CompleteOverlappedImmediate(overlapped_ptr.guest_address(), result);
@@ -373,6 +396,9 @@ u32 XamContentGetThumbnail_entry(u32 user_index, mapped_void content_data_ptr,
       }
     }
   }
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentGetThumbnail user {} -> {:08X} ({} B)", uint32_t(user_index),
+                 uint32_t(result), buffer.size());
 
   if (overlapped_ptr) {
     REX_KERNEL_STATE()->CompleteOverlappedImmediate(overlapped_ptr.guest_address(), result);
@@ -392,6 +418,9 @@ u32 XamContentSetThumbnail_entry(u32 user_index, mapped_void content_data_ptr,
   auto buffer = std::vector<uint8_t>((uint8_t*)buffer_ptr, (uint8_t*)buffer_ptr + buffer_size);
   auto result = REX_KERNEL_STATE()->content_manager()->SetContentThumbnail(xuid, content_data,
                                                                            std::move(buffer));
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentSetThumbnail user {} ({} B) -> {:08X}", uint32_t(user_index),
+                 uint32_t(buffer_size), uint32_t(result));
 
   if (overlapped_ptr) {
     REX_KERNEL_STATE()->CompleteOverlappedImmediate(overlapped_ptr.guest_address(), result);
@@ -407,6 +436,9 @@ u32 XamContentDelete_entry(u32 user_index, mapped_void content_data_ptr,
   XCONTENT_AGGREGATE_DATA content_data = *content_data_ptr.as<XCONTENT_DATA*>();
 
   auto result = REX_KERNEL_STATE()->content_manager()->DeleteContent(xuid, content_data);
+  if (T4SaveDiagOn())
+    REXKRNL_INFO("[save-diag] XamContentDelete user {} type {:08X} -> {:08X}", uint32_t(user_index),
+                 uint32_t(XContentType(content_data.content_type)), uint32_t(result));
 
   if (overlapped_ptr) {
     REX_KERNEL_STATE()->CompleteOverlappedImmediate(overlapped_ptr.guest_address(), result);

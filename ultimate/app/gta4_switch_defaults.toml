@@ -135,3 +135,12 @@ sasrt_gpu_one_x = false
 # banjo_renut_dynamic_up_s = 1.0.
 banjo_renut_dynamic_steps = 1
 banjo_renut_dynamic_up_s = 2.0
+
+# BigTheftNX-4 A4 (2026-12-13, phase 10): reNut's FPS counter off for the players (the code's default is on, and no toml
+# turned it off: every tester saw it). Read at start. Back on: banjo_show_fps = true in the SD card's gta4.toml.
+banjo_show_fps = false
+
+# BigTheftNX-4 A4 (2026-12-13; base port 744, blacklight_reswitch's "less measuring"): no heap walk. mallinfo walks every
+# free piece with the malloc lock held: 15.2 and 5.2 ms in A3 CAND's two walks, one hitch every 5 minutes for a log line.
+# The memory reports' other figures stay. A memory diagnosis profile sets it back to 10.
+banjo_renut_heap_walk_every = 0
